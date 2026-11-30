@@ -8,7 +8,7 @@ Routes
   POST /api/predict-batch    -> predictions for up to 1,000 patients
   GET  /api/docs             -> interactive API documentation
 
-Run locally:  uvicorn app:app --reload   (then open http://127.0.0.1:8000)
+Run locally:  uvicorn api.index:app --reload   (then open http://127.0.0.1:8000)
 """
 import json
 from pathlib import Path
@@ -20,7 +20,7 @@ from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
-BASE = Path(__file__).resolve().parent
+BASE = Path(__file__).resolve().parent.parent
 MODEL = joblib.load(BASE / "model" / "heart_disease_pipeline.joblib")
 META = json.loads((BASE / "model" / "model_metadata.json").read_text())
 INDEX_HTML = (BASE / "templates" / "index.html").read_text(encoding="utf-8")
