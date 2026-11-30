@@ -1,0 +1,9 @@
+Model,accuracy,precision,recall,f1,roc_auc
+Baseline (majority class),0.53,0.53,1.0,0.6928,0.5
+Logistic Regression,0.56,0.5616,0.7736,0.6508,0.5046
+K-Nearest Neighbours,0.53,0.5455,0.6792,0.605,0.4833
+Decision Tree,0.53,0.5333,0.9057,0.6713,0.4942
+Random Forest,0.54,0.566,0.566,0.566,0.5221
+Gradient Boosting,0.54,0.5556,0.6604,0.6034,0.5391
+Support Vector Machine,0.57,0.5806,0.6792,0.6261,0.4119
+Gradient Boosting (tuned) — FINAL,0.55,0.5556,0.7547,0.64,0.5301

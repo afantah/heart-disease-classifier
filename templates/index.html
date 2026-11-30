@@ -1,0 +1,922 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CardioScreen · Heart disease risk screening</title>
+<meta name="description" content="Screen a patient for heart disease risk with a machine-learning model trained on hospital data.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 28 4 16a7 7 0 0 1 12-9 7 7 0 0 1 12 9z' fill='%23d7263d'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #edf2f3;  --card: #ffffff;   --line: #d3dee2;  --line-soft: #e5ecee;
+    --ink: #0f2b3a;    --ink-2: #3d5664;  --muted: #62757f;
+    --monitor: #06161f; --monitor-2: #0c2532; --trace: #39e1b6;
+    --low: #1e9e6a;  --low-bg: #e6f5ee;
+    --mod: #b97700;  --mod-bg: #fdf3dc;
+    --high: #d7263d; --high-bg: #fde8eb;
+    --focus: #1769aa;
+    --display: "Sora", "Segoe UI", system-ui, sans-serif;
+    --body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 15.5px/1.55 var(--body); }
+  h1, h2, h3 { font-family: var(--display); letter-spacing: -0.015em; margin: 0; }
+  button, input, select { font: inherit; color: inherit; }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+  .num { font-variant-numeric: tabular-nums; }
+  [hidden] { display: none !important; }
+
+  /* ---------- Top bar ---------- */
+  .topbar { background: var(--ink); color: #fff; position: sticky; top: 0; z-index: 20; }
+  .topbar .wrap { display: flex; align-items: center; gap: 28px; height: 60px; }
+  .brand { display: flex; align-items: center; gap: 10px; font: 700 18px/1 var(--display); }
+  .brand svg { width: 24px; height: 24px; }
+  .tabs { display: flex; gap: 4px; margin-left: auto; overflow-x: auto; }
+  @media (max-width: 560px) { .topbar .wrap { gap: 12px; padding-right: 0; } .brand { font-size: 16px; } .tab { padding: 8px 10px; font-size: 14px; } }
+  .tab { background: none; border: 0; color: #b9cad2; padding: 8px 14px; border-radius: 8px; cursor: pointer; white-space: nowrap; font-weight: 500; }
+  .tab:hover { color: #fff; background: rgba(255,255,255,.06); }
+  .tab[aria-selected="true"] { color: #fff; background: rgba(255,255,255,.12); }
+  .tab .count { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 4px; border-radius: 99px; background: var(--trace); color: var(--monitor); font-size: 12px; font-weight: 600; }
+
+  /* ---------- Intro ---------- */
+  .intro { padding: 36px 0 24px; display: flex; justify-content: space-between; align-items: end; gap: 24px; flex-wrap: wrap; }
+  .intro h1 { font-size: clamp(28px, 3.4vw, 40px); line-height: 1.1; max-width: 17ch; }
+  .intro p { margin: 10px 0 0; color: var(--ink-2); max-width: 56ch; }
+  .examples { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 10px; padding: 10px 16px; cursor: pointer; font-weight: 600; border: 1px solid var(--line); background: var(--card); color: var(--ink); text-decoration: none; }
+  .btn:hover { border-color: var(--ink-2); }
+  .btn.primary { background: var(--high); border-color: var(--high); color: #fff; }
+  .btn.primary:hover { background: #b81d31; }
+  .btn.dark { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .btn.small { padding: 7px 12px; font-size: 14px; }
+  .btn:disabled { opacity: .55; cursor: not-allowed; }
+
+  /* ---------- Assess layout ---------- */
+  .assess { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 24px; align-items: start; padding-bottom: 32px; }
+  @media (max-width: 980px) { .assess { grid-template-columns: 1fr; } .monitor-col { order: -1; } }
+
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 16px; }
+  form.panel { padding: 8px 24px 24px; }
+  fieldset { border: 0; margin: 0; padding: 20px 0 22px; border-bottom: 1px solid var(--line-soft); }
+  fieldset:last-of-type { border-bottom: 0; }
+  legend { font: 600 16px/1 var(--display); padding: 0; margin-bottom: 16px; float: left; width: 100%; }
+  legend + * { clear: both; }
+  .legend-note { font: 400 13px var(--body); color: var(--muted); margin-left: 8px; }
+  .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 18px 20px; }
+  .field label, .field .lbl { display: block; font-size: 13.5px; font-weight: 600; margin-bottom: 6px; color: var(--ink); }
+  .unit { font-weight: 400; color: var(--muted); }
+  .input-row { position: relative; }
+  input[type=number], input[type=text], select {
+    width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fbfcfc; transition: border-color .15s;
+  }
+  input:hover, select:hover { border-color: #b4c4ca; }
+  input:focus { border-color: var(--focus); outline: none; box-shadow: 0 0 0 3px rgba(23,105,170,.18); }
+  input:invalid:not(:placeholder-shown), input.bad { border-color: var(--high); }
+  .flag { display: inline-block; margin-top: 7px; font-size: 12.5px; font-weight: 600; padding: 2px 9px; border-radius: 99px; background: var(--line-soft); color: var(--ink-2); }
+  .flag.low { background: var(--low-bg); color: var(--low); }
+  .flag.mod { background: var(--mod-bg); color: var(--mod); }
+  .flag.high { background: var(--high-bg); color: var(--high); }
+  .field-err { color: var(--high); font-size: 12.5px; margin-top: 6px; }
+
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 10px; padding: 3px; background: #fbfcfc; }
+  .seg input { position: absolute; opacity: 0; pointer-events: none; }
+  .seg label { flex: 1; margin: 0; text-align: center; padding: 7px 6px; border-radius: 7px; cursor: pointer; font-weight: 500; font-size: 14px; color: var(--ink-2); }
+  .seg input:checked + label { background: var(--ink); color: #fff; }
+  .seg input:focus-visible + label { outline: 3px solid var(--focus); outline-offset: 1px; }
+
+  .scale { display: flex; gap: 4px; }
+  .scale input { position: absolute; opacity: 0; pointer-events: none; }
+  .scale label { flex: 1; text-align: center; margin: 0; padding: 8px 0; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 14px; background: #fbfcfc; }
+  .scale input:checked + label { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .scale input:focus-visible + label { outline: 3px solid var(--focus); outline-offset: 1px; }
+  .scale-ends { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 5px; }
+
+  .link-btn { background: none; border: 0; padding: 0; color: var(--focus); font-weight: 600; font-size: 13px; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+  .bmi-calc { margin-top: 10px; padding: 12px; border-radius: 10px; background: var(--paper); display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: end; }
+  .bmi-calc label { font-size: 12.5px; }
+
+  .form-actions { display: flex; gap: 10px; padding-top: 20px; flex-wrap: wrap; }
+  .form-actions .btn.primary { flex: 1; min-width: 200px; padding: 13px; font-size: 16px; }
+  .form-msg { color: var(--high); font-size: 14px; margin: 10px 0 0; }
+
+  /* ---------- Monitor (the signature element) ---------- */
+  .monitor-col { position: sticky; top: 80px; display: grid; gap: 16px; }
+  @media (max-width: 980px) { .monitor-col { position: static; } }
+  .monitor { scroll-margin-top: 76px; background: var(--monitor); color: #d6e6ec; border-radius: 18px; overflow: hidden; border: 1px solid #0f3140; box-shadow: inset 0 0 0 6px var(--monitor-2); }
+  .mon-head { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px 0; font-size: 13px; color: #8fb0bd; }
+  .live { display: inline-flex; align-items: center; gap: 7px; }
+  .live i { width: 8px; height: 8px; border-radius: 50%; background: var(--trace); box-shadow: 0 0 10px var(--trace); animation: blink 1.6s infinite; }
+  .ecg { display: block; width: 100%; height: 120px; margin-top: 6px; }
+  .ecg .grid line { stroke: #0f2e3b; stroke-width: 1; }
+  .ecg .trace { fill: none; stroke: var(--trace-c, var(--trace)); stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; filter: drop-shadow(0 0 4px var(--trace-c, var(--trace))); transition: stroke .6s; animation: scroll var(--beat-dur, 4.2s) linear infinite; }
+  @keyframes scroll { to { transform: translateX(-600px); } }
+  @keyframes blink { 50% { opacity: .35; } }
+  .readout { padding: 6px 20px 20px; display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; align-items: end; }
+  .readout .big { font: 700 64px/1 var(--display); color: var(--trace-c, #fff); transition: color .6s; letter-spacing: -0.03em; }
+  .readout .big small { font-size: 28px; margin-left: 2px; }
+  .readout .cap { grid-column: 1 / -1; font-size: 13px; color: #8fb0bd; }
+  .band-pill { font: 600 14px var(--display); padding: 6px 12px; border-radius: 99px; border: 1px solid currentColor; color: var(--trace-c, #8fb0bd); }
+  .scalebar { margin: 0 20px 18px; }
+  .scalebar .track { position: relative; height: 10px; border-radius: 99px; display: flex; overflow: visible; gap: 2px; }
+  .scalebar .seg-l { flex: 40; background: var(--low); border-radius: 99px 0 0 99px; opacity: .85; }
+  .scalebar .seg-m { flex: 20; background: #d99a12; opacity: .85; }
+  .scalebar .seg-h { flex: 40; background: var(--high); border-radius: 0 99px 99px 0; opacity: .85; }
+  .scalebar .marker { position: absolute; top: -5px; width: 4px; height: 20px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 2px var(--monitor); left: 0; transition: left .8s cubic-bezier(.2,.8,.2,1); }
+  .scalebar .ticks { position: relative; height: 16px; font-size: 11.5px; color: #8fb0bd; margin-top: 6px; }
+  .scalebar .ticks span { position: absolute; transform: translateX(-50%); }
+  .scalebar .ticks span:nth-child(1) { left: 20%; } .scalebar .ticks span:nth-child(2) { left: 50%; } .scalebar .ticks span:nth-child(3) { left: 80%; }
+  .vitals { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid #12323f; }
+  .vital { padding: 12px 16px; border-right: 1px solid #12323f; }
+  .vital:last-child { border-right: 0; }
+  .vital b { display: block; font: 600 20px/1.2 var(--display); color: #fff; }
+  .vital span { font-size: 12px; color: #8fb0bd; }
+  .verdict-box { padding: 14px 20px; border-top: 1px solid #12323f; font-size: 14px; color: #b7cdd6; min-height: 52px; }
+  .verdict-box strong { color: #fff; }
+
+  /* ---------- Results ---------- */
+  .results { display: grid; grid-template-columns: 1.15fr 1fr; gap: 24px; padding-bottom: 40px; }
+  @media (max-width: 980px) { .results { grid-template-columns: 1fr; } }
+  .results .panel { padding: 22px 24px; }
+  .panel h2 { font-size: 19px; }
+  .panel .sub { color: var(--muted); font-size: 13.5px; margin: 6px 0 16px; }
+  .factor { display: grid; grid-template-columns: 130px 1fr 56px; gap: 12px; align-items: center; padding: 7px 0; }
+  .factor .name { font-weight: 600; font-size: 14px; }
+  .factor .name small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
+  .factor .bar { position: relative; height: 14px; background: linear-gradient(to right, transparent calc(50% - 1px), var(--line) calc(50% - 1px), var(--line) calc(50% + 1px), transparent calc(50% + 1px)); }
+  .factor .bar i { position: absolute; top: 2px; height: 10px; border-radius: 3px; }
+  .factor .bar i.up { left: 50%; background: var(--high); }
+  .factor .bar i.down { right: 50%; background: var(--low); }
+  .factor .val { text-align: right; font-weight: 600; font-size: 13.5px; }
+  .factor .val.up { color: var(--high); } .factor .val.down { color: var(--low); } .factor .val.zero { color: var(--muted); }
+  .axis { display: grid; grid-template-columns: 130px 1fr 56px; gap: 12px; font-size: 12px; color: var(--muted); }
+  .axis div { display: flex; justify-content: space-between; }
+  .advice { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+  .advice li { display: grid; grid-template-columns: 10px 1fr; gap: 12px; padding: 12px 14px; border-radius: 12px; background: var(--paper); }
+  .advice li::before { content: ""; width: 10px; height: 10px; border-radius: 50%; margin-top: 6px; background: var(--muted); }
+  .advice li.high::before { background: var(--high); } .advice li.mod::before { background: #d99a12; } .advice li.low::before { background: var(--low); }
+  .advice b { display: block; font-size: 14.5px; }
+  .advice span { font-size: 13.5px; color: var(--ink-2); }
+  .result-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+  .note { font-size: 13px; color: var(--muted); margin: 14px 0 0; }
+
+  /* ---------- Generic sections (Batch / History / Model) ---------- */
+  .section { padding: 36px 0 48px; }
+  .section-head { display: flex; justify-content: space-between; align-items: end; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+  .section-head h1 { font-size: clamp(26px, 3vw, 34px); }
+  .section-head p { margin: 8px 0 0; color: var(--ink-2); max-width: 64ch; }
+  code { font-size: .88em; background: var(--line-soft); padding: 1px 5px; border-radius: 5px; }
+  .drop { display: block; border: 2px dashed #b4c4ca; border-radius: 16px; padding: 36px; text-align: center; background: var(--card); cursor: pointer; transition: border-color .15s, background .15s; }
+  .drop.over { border-color: var(--focus); background: #f2f8fc; }
+  .drop h3 { font-size: 18px; margin-bottom: 6px; }
+  .drop p { margin: 0; color: var(--muted); font-size: 14px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 20px 0; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+  .stat b { display: block; font: 700 28px/1.1 var(--display); }
+  .stat span { font-size: 13px; color: var(--muted); }
+  .stat.low b { color: var(--low); } .stat.mod b { color: var(--mod); } .stat.high b { color: var(--high); }
+  .table-wrap { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: auto; max-height: 520px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--line-soft); white-space: nowrap; }
+  th { position: sticky; top: 0; background: #f6f9fa; font-weight: 600; font-size: 13px; color: var(--ink-2); z-index: 1; }
+  td.num, th.num { text-align: right; }
+  .pill { display: inline-block; padding: 2px 10px; border-radius: 99px; font-size: 12.5px; font-weight: 600; }
+  .pill.Low { background: var(--low-bg); color: var(--low); }
+  .pill.Moderate { background: var(--mod-bg); color: var(--mod); }
+  .pill.High { background: var(--high-bg); color: var(--high); }
+  .empty { text-align: center; padding: 48px 24px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; color: var(--ink-2); }
+  .empty h3 { font-size: 18px; margin-bottom: 6px; color: var(--ink); }
+  .row-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .row-actions select, .row-actions .search { width: auto; }
+  .search { max-width: 260px; }
+
+  .model-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+  @media (max-width: 860px) { .model-grid { grid-template-columns: 1fr; } }
+  .model-grid .panel { padding: 22px 24px; }
+  .model-grid .wide { grid-column: 1 / -1; }
+  .cm { display: grid; grid-template-columns: auto 1fr 1fr; gap: 6px; max-width: 360px; font-size: 13px; }
+  .cm .cell { border-radius: 10px; padding: 16px 8px; text-align: center; }
+  .cm .cell b { display: block; font: 700 26px/1 var(--display); }
+  .cm .hdr { text-align: center; color: var(--muted); align-self: end; padding-bottom: 2px; }
+  .cm .side { color: var(--muted); align-self: center; text-align: right; padding-right: 6px; }
+  .imp { display: grid; grid-template-columns: 130px 1fr 60px; gap: 10px; align-items: center; padding: 5px 0; font-size: 14px; }
+  .imp .bar { position: relative; height: 12px; background: linear-gradient(to right, transparent calc(50% - 1px), var(--line) calc(50% - 1px), var(--line) calc(50% + 1px), transparent calc(50% + 1px)); }
+  .imp .bar i { position: absolute; top: 1px; height: 10px; border-radius: 3px; }
+  .callout { border-left: 4px solid var(--mod); background: var(--mod-bg); padding: 14px 16px; border-radius: 0 12px 12px 0; font-size: 14px; color: #5c4300; }
+
+  footer { border-top: 1px solid var(--line); padding: 20px 0 32px; color: var(--muted); font-size: 13px; }
+  footer .wrap { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); background: var(--ink); color: #fff; padding: 11px 18px; border-radius: 10px; font-size: 14px; opacity: 0; pointer-events: none; transition: .25s; z-index: 50; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  /* ---------- Print: patient report only ---------- */
+  #report { display: none; }
+  @media print {
+    body { background: #fff; }
+    body > *:not(#report) { display: none !important; }
+    #report { display: block; color: #000; font: 11pt/1.5 var(--body); }
+    #report h1 { font-size: 20pt; margin-bottom: 4pt; }
+    #report h2 { font-size: 13pt; margin: 16pt 0 6pt; }
+    #report table { font-size: 10.5pt; } #report th, #report td { padding: 4pt 8pt; border-bottom: 1px solid #ccc; }
+    #report .rp-result { border: 2px solid #000; padding: 10pt 14pt; margin-top: 12pt; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ecg .trace, .live i { animation: none; }
+    .scalebar .marker, .readout .big { transition: none; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wrap">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 28 4 16a7 7 0 0 1 12-9 7 7 0 0 1 12 9z" fill="#d7263d"/><path d="M5 16h6l2-4 3 8 2-4h9" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>
+      CardioScreen
+    </div>
+    <nav class="tabs" role="tablist" aria-label="Sections">
+      <button class="tab" role="tab" aria-selected="true" aria-controls="view-assess" id="tab-assess">Assess patient</button>
+      <button class="tab" role="tab" aria-selected="false" aria-controls="view-batch" id="tab-batch">Batch screening</button>
+      <button class="tab" role="tab" aria-selected="false" aria-controls="view-history" id="tab-history">History <span class="count num" id="histCount" hidden>0</span></button>
+      <button class="tab" role="tab" aria-selected="false" aria-controls="view-model" id="tab-model">About the model</button>
+    </nav>
+  </div>
+</header>
+
+<main>
+<!-- ===================== ASSESS ===================== -->
+<section id="view-assess" role="tabpanel" aria-labelledby="tab-assess">
+  <div class="wrap">
+    <div class="intro">
+      <div>
+        <h1>Check a patient's heart disease risk</h1>
+        <p>Enter the patient's readings. The model estimates the probability of heart disease, shows which readings drive the estimate, and suggests next steps.</p>
+      </div>
+      <div class="examples" aria-label="Load an example patient">
+        <button class="btn small" type="button" data-example="high">Try a high-risk example</button>
+        <button class="btn small" type="button" data-example="low">Try a low-risk example</button>
+      </div>
+    </div>
+
+    <div class="assess">
+      <form id="form" class="panel" novalidate>
+        <fieldset>
+          <legend>Patient</legend>
+          <div class="fields">
+            <div class="field">
+              <label for="pid">Name or ID <span class="unit">(optional)</span></label>
+              <input id="pid" type="text" maxlength="60" placeholder="e.g. PT-0142" autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="age">Age <span class="unit">years, 18–100</span></label>
+              <input id="age" name="age" type="number" min="18" max="100" step="1" value="55" required inputmode="numeric">
+            </div>
+            <div class="field">
+              <span class="lbl" id="sexLbl">Sex</span>
+              <div class="seg" role="radiogroup" aria-labelledby="sexLbl">
+                <input type="radio" id="sF" name="sex" value="Female" checked><label for="sF">Female</label>
+                <input type="radio" id="sM" name="sex" value="Male"><label for="sM">Male</label>
+              </div>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Vital signs <span class="legend-note">Flags use standard adult ranges</span></legend>
+          <div class="fields">
+            <div class="field">
+              <label for="blood_pressure">Blood pressure <span class="unit">systolic, mmHg</span></label>
+              <input id="blood_pressure" name="blood_pressure" type="number" min="70" max="220" step="1" value="130" required inputmode="numeric">
+              <span class="flag" id="flag-bp"></span>
+            </div>
+            <div class="field">
+              <label for="cholesterol">Cholesterol <span class="unit">total, mg/dL</span></label>
+              <input id="cholesterol" name="cholesterol" type="number" min="100" max="400" step="1" value="220" required inputmode="numeric">
+              <span class="flag" id="flag-chol"></span>
+            </div>
+            <div class="field">
+              <label for="bmi">BMI <span class="unit">kg/m²</span></label>
+              <input id="bmi" name="bmi" type="number" min="10" max="60" step="0.1" value="28" required inputmode="decimal">
+              <span class="flag" id="flag-bmi"></span>
+              <div><button type="button" class="link-btn" id="bmiToggle" aria-expanded="false" aria-controls="bmiCalc">Calculate from height and weight</button></div>
+              <div class="bmi-calc" id="bmiCalc" hidden>
+                <div><label for="hcm">Height (cm)</label><input id="hcm" type="number" min="100" max="230" placeholder="170"></div>
+                <div><label for="wkg">Weight (kg)</label><input id="wkg" type="number" min="25" max="300" placeholder="75"></div>
+                <button type="button" class="btn small dark" id="bmiApply">Use</button>
+              </div>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Lifestyle</legend>
+          <div class="fields">
+            <div class="field">
+              <span class="lbl" id="smokLbl">Smoker</span>
+              <div class="seg" role="radiogroup" aria-labelledby="smokLbl">
+                <input type="radio" id="smN" name="smoker" value="No" checked><label for="smN">No</label>
+                <input type="radio" id="smY" name="smoker" value="Yes"><label for="smY">Yes</label>
+              </div>
+            </div>
+            <div class="field">
+              <span class="lbl" id="paLbl">Physical activity</span>
+              <div class="scale" role="radiogroup" aria-labelledby="paLbl" id="paScale"></div>
+              <div class="scale-ends"><span>None</span><span>Very active</span></div>
+            </div>
+            <div class="field" style="grid-column: 1 / -1">
+              <span class="lbl" id="stLbl">Stress level</span>
+              <div class="scale" role="radiogroup" aria-labelledby="stLbl" id="stScale"></div>
+              <div class="scale-ends"><span>Low</span><span>High</span></div>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Medical history</legend>
+          <div class="fields">
+            <div class="field">
+              <span class="lbl" id="diaLbl">Diabetes</span>
+              <div class="seg" role="radiogroup" aria-labelledby="diaLbl">
+                <input type="radio" id="dN" name="diabetes" value="No" checked><label for="dN">No</label>
+                <input type="radio" id="dY" name="diabetes" value="Yes"><label for="dY">Yes</label>
+              </div>
+            </div>
+            <div class="field">
+              <span class="lbl" id="fhLbl">Family history of heart disease</span>
+              <div class="seg" role="radiogroup" aria-labelledby="fhLbl">
+                <input type="radio" id="fN" name="family_history" value="No" checked><label for="fN">No</label>
+                <input type="radio" id="fY" name="family_history" value="Yes"><label for="fY">Yes</label>
+              </div>
+            </div>
+          </div>
+        </fieldset>
+
+        <div class="form-actions">
+          <button class="btn primary" id="predictBtn" type="submit">Check risk</button>
+          <button class="btn" type="reset" id="resetBtn">Clear form</button>
+        </div>
+        <p class="form-msg" id="formMsg" role="alert" hidden></p>
+      </form>
+
+      <aside class="monitor-col" aria-label="Result monitor">
+        <div class="monitor" id="monitor">
+          <div class="mon-head"><span class="live"><i></i> <span id="monStatus">Waiting for readings</span></span><span id="monPatient">New patient</span></div>
+          <svg class="ecg" viewBox="0 0 600 120" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="fade" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".15" stop-color="#fff" stop-opacity="1"/><stop offset=".9" stop-color="#fff" stop-opacity="1"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+              <mask id="fadeMask"><rect width="600" height="120" fill="url(#fade)"/></mask>
+            </defs>
+            <g class="grid" id="ecgGrid"></g>
+            <g mask="url(#fadeMask)"><path class="trace" id="trace"/></g>
+          </svg>
+          <div class="readout">
+            <div class="big num" id="probBig">--<small>%</small></div>
+            <span class="band-pill" id="bandPill">No result</span>
+            <div class="cap">Estimated probability of heart disease</div>
+          </div>
+          <div class="scalebar" aria-hidden="true">
+            <div class="track"><div class="seg-l"></div><div class="seg-m"></div><div class="seg-h"></div><div class="marker" id="marker" hidden></div></div>
+            <div class="ticks"><span>Low</span><span>Moderate</span><span>High</span></div>
+          </div>
+          <div class="vitals">
+            <div class="vital"><b class="num" id="vBp">130</b><span>BP mmHg</span></div>
+            <div class="vital"><b class="num" id="vChol">220</b><span>Chol mg/dL</span></div>
+            <div class="vital"><b class="num" id="vBmi">28.0</b><span>BMI</span></div>
+          </div>
+          <div class="verdict-box" id="verdict" aria-live="polite">Fill in the form and select <strong>Check risk</strong>.</div>
+        </div>
+      </aside>
+    </div>
+
+    <div class="results" id="results" hidden>
+      <div class="panel">
+        <h2>What drives this result</h2>
+        <p class="sub">How much each reading changes the model's estimate compared with a typical healthy value. This shows what the model learned from the data, not proven medical causes.</p>
+        <div class="axis"><span></span><div><span>Lowers risk</span><span>Raises risk</span></div><span></span></div>
+        <div id="factors"></div>
+      </div>
+      <div class="panel">
+        <h2>Recommended next steps</h2>
+        <p class="sub">General guidance based on the readings entered. It doesn't replace a clinician's judgement.</p>
+        <ul class="advice" id="advice"></ul>
+        <div class="result-actions">
+          <button class="btn dark" type="button" id="printBtn">Print or save report as PDF</button>
+          <button class="btn" type="button" id="newBtn">Start a new patient</button>
+        </div>
+        <p class="note">Each result is saved to History in this browser only.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== BATCH ===================== -->
+<section id="view-batch" role="tabpanel" aria-labelledby="tab-batch" hidden>
+  <div class="wrap section">
+    <div class="section-head">
+      <div>
+        <h1>Screen many patients at once</h1>
+        <p>Upload a CSV or Excel file with one patient per row. Required columns: <code>age, sex, blood_pressure, cholesterol, bmi, smoker, diabetes, physical_activity, family_history, stress_level</code>. If the file also has a <code>heart_disease</code> column, the app compares the model's predictions with it.</p>
+      </div>
+      <button class="btn" type="button" id="templateBtn">Download template CSV</button>
+    </div>
+    <label class="drop" id="drop" for="fileInput">
+      <h3>Drop a file here or choose one</h3>
+      <p>.csv or .xlsx, up to 1,000 patients</p>
+      <input type="file" id="fileInput" accept=".csv,.xlsx,.xls" hidden>
+    </label>
+    <p class="form-msg" id="batchMsg" role="alert" hidden></p>
+    <div id="batchOut" hidden>
+      <div class="stats" id="batchStats"></div>
+      <div class="section-head" style="margin-bottom:12px">
+        <h2 style="font-size:19px" id="batchTitle">Results</h2>
+        <div class="row-actions">
+          <select id="batchFilter" aria-label="Filter by risk level">
+            <option value="">All risk levels</option><option>High</option><option>Moderate</option><option>Low</option>
+          </select>
+          <button class="btn dark small" type="button" id="batchDownload">Download results CSV</button>
+        </div>
+      </div>
+      <div class="table-wrap"><table id="batchTable"></table></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== HISTORY ===================== -->
+<section id="view-history" role="tabpanel" aria-labelledby="tab-history" hidden>
+  <div class="wrap section">
+    <div class="section-head">
+      <div>
+        <h1>Screening history</h1>
+        <p>Patients checked in this browser. Nothing is sent to or stored on a server.</p>
+      </div>
+      <div class="row-actions">
+        <input type="text" class="search" id="histSearch" placeholder="Search name or ID" aria-label="Search history">
+        <button class="btn small" type="button" id="histExport">Export CSV</button>
+        <button class="btn small" type="button" id="histClear">Clear history</button>
+      </div>
+    </div>
+    <div class="stats" id="histStats"></div>
+    <div id="histEmpty" class="empty"><h3>No patients checked yet</h3><p>Results appear here after you select <strong>Check risk</strong> on the Assess patient tab.</p></div>
+    <div class="table-wrap" id="histWrap" hidden><table id="histTable"></table></div>
+  </div>
+</section>
+
+<!-- ===================== MODEL ===================== -->
+<section id="view-model" role="tabpanel" aria-labelledby="tab-model" hidden>
+  <div class="wrap section">
+    <div class="section-head">
+      <div>
+        <h1>About the model</h1>
+        <p id="modelLead">Loading model details…</p>
+      </div>
+    </div>
+    <div class="stats" id="modelStats"></div>
+    <div class="model-grid">
+      <div class="panel">
+        <h2>Confusion matrix</h2>
+        <p class="sub">Predictions on the held-out test set</p>
+        <div class="cm" id="cm"></div>
+      </div>
+      <div class="panel">
+        <h2>Feature importance</h2>
+        <p class="sub">Drop in ROC-AUC when each feature is shuffled (permutation importance)</p>
+        <div id="imp"></div>
+      </div>
+      <div class="panel wide">
+        <h2>Models compared</h2>
+        <p class="sub">Scores on the test set. The final model was chosen by 5-fold cross-validation on the training set.</p>
+        <div class="table-wrap" style="max-height:none"><table id="cmpTable"></table></div>
+      </div>
+      <div class="panel wide">
+        <h2>How it works</h2>
+        <p class="sub" style="margin-bottom:12px">Pipeline: One-Hot Encoding for sex, smoker, diabetes and family history; standard scaling for the numeric features; then the tuned classifier. A probability of 50% or more counts as a "heart disease" prediction. Risk levels: Low under 40%, Moderate 40–60%, High 60% or more.</p>
+        <div class="callout">The training data is synthetic, and each feature is only weakly related to the outcome (all correlations below 0.1). The model performs only slightly better than chance, so this app is a demonstration of a machine-learning workflow, not a diagnostic tool.</div>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>CardioScreen: heart disease classification project</span>
+    <span>For education only. Not a medical device. Always consult a qualified clinician.</span>
+  </div>
+</footer>
+
+<div id="report" aria-hidden="true"></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(() => {
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const FEATURES = ["age","sex","blood_pressure","cholesterol","bmi","smoker","diabetes","physical_activity","family_history","stress_level"];
+  const CATS = { sex: ["Female","Male"], smoker: ["No","Yes"], diabetes: ["No","Yes"], family_history: ["No","Yes"] };
+  const RANGES = { age:[18,100], blood_pressure:[70,220], cholesterol:[100,400], bmi:[10,60], physical_activity:[0,4], stress_level:[1,9] };
+  const NAMES = { age:"Age", blood_pressure:"Blood pressure", cholesterol:"Cholesterol", bmi:"BMI", physical_activity:"Physical activity", stress_level:"Stress level" };
+  const BAND_COLOR = { Low: "#2fd08f", Moderate: "#f0b429", High: "#ff4d63" };
+  const BAND_CLASS = { Low: "low", Moderate: "mod", High: "high" };
+  const pct = p => (p * 100).toFixed(1);
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+
+  // ---------- storage (falls back to memory if the browser blocks it) ----------
+  const KEY = "cardioscreen.history.v1";
+  let memHistory = [];
+  const store = {
+    get() { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return memHistory; } },
+    set(v) { memHistory = v; try { localStorage.setItem(KEY, JSON.stringify(v)); } catch {} },
+  };
+
+  const toast = msg => { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 2400); };
+
+  // ---------- tabs ----------
+  const tabs = $$(".tab");
+  function showTab(id) {
+    tabs.forEach(t => { const on = t.id === id; t.setAttribute("aria-selected", on); $("#" + t.getAttribute("aria-controls")).hidden = !on; });
+    if (id === "tab-history") renderHistory();
+    if (id === "tab-model") loadModel();
+    window.scrollTo({ top: 0 });
+  }
+  tabs.forEach((t, i) => {
+    t.addEventListener("click", () => showTab(t.id));
+    t.addEventListener("keydown", e => {
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+        const n = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length]; n.focus(); showTab(n.id);
+      }
+    });
+  });
+
+  // ---------- ECG trace ----------
+  (function buildEcg() {
+    const g = $("#ecgGrid"); let lines = "";
+    for (let x = 0; x <= 600; x += 20) lines += `<line x1="${x}" y1="0" x2="${x}" y2="120"/>`;
+    for (let y = 0; y <= 120; y += 20) lines += `<line x1="0" y1="${y}" x2="600" y2="${y}"/>`;
+    g.innerHTML = lines;
+    let d = "", b = 70;
+    for (let i = 0; i < 10; i++) {
+      const x = i * 120;
+      d += `${i ? "L" : "M"}${x} ${b} L${x+20} ${b} Q${x+27} ${b-11} ${x+34} ${b} L${x+44} ${b} L${x+48} ${b+8} L${x+54} ${b-54} L${x+60} ${b+22} L${x+65} ${b} L${x+78} ${b} Q${x+88} ${b-17} ${x+98} ${b} L${x+120} ${b} `;
+    }
+    $("#trace").setAttribute("d", d);
+  })();
+  function setMonitor(band, p) {
+    const m = $("#monitor");
+    if (!band) { m.style.removeProperty("--trace-c"); m.style.setProperty("--beat-dur", "4.2s"); return; }
+    m.style.setProperty("--trace-c", BAND_COLOR[band]);
+    // faster rhythm for higher risk, purely as a visual cue
+    m.style.setProperty("--beat-dur", band === "High" ? "2.9s" : band === "Moderate" ? "3.5s" : "4.2s");
+  }
+
+  // ---------- scales ----------
+  function buildScale(el, name, from, to, val) {
+    el.innerHTML = Array.from({ length: to - from + 1 }, (_, k) => {
+      const v = from + k;
+      return `<input type="radio" id="${name}${v}" name="${name}" value="${v}" ${v === val ? "checked" : ""}><label for="${name}${v}">${v}</label>`;
+    }).join("");
+  }
+  buildScale($("#paScale"), "physical_activity", 0, 4, 2);
+  buildScale($("#stScale"), "stress_level", 1, 9, 5);
+
+  // ---------- live clinical flags ----------
+  const form = $("#form");
+  function bpFlag(v) { if (v < 90) return ["Low", "mod"]; if (v < 120) return ["Normal", "low"]; if (v < 130) return ["Elevated", "mod"]; if (v < 140) return ["High, stage 1", "mod"]; if (v < 180) return ["High, stage 2", "high"]; return ["Hypertensive crisis range", "high"]; }
+  function cholFlag(v) { if (v < 200) return ["Desirable", "low"]; if (v < 240) return ["Borderline high", "mod"]; return ["High", "high"]; }
+  function bmiFlag(v) { if (v < 18.5) return ["Underweight", "mod"]; if (v < 25) return ["Healthy weight", "low"]; if (v < 30) return ["Overweight", "mod"]; return ["Obese", "high"]; }
+  function setFlag(id, val, fn) {
+    const el = $(id); const n = parseFloat(val);
+    if (val === "" || isNaN(n)) { el.textContent = ""; el.className = "flag"; el.hidden = true; return; }
+    const [t, c] = fn(n); el.textContent = t; el.className = "flag " + c; el.hidden = false;
+  }
+  function refreshLive() {
+    const bp = $("#blood_pressure").value, ch = $("#cholesterol").value, bm = $("#bmi").value;
+    setFlag("#flag-bp", bp, bpFlag); setFlag("#flag-chol", ch, cholFlag); setFlag("#flag-bmi", bm, bmiFlag);
+    $("#vBp").textContent = bp || "--"; $("#vChol").textContent = ch || "--"; $("#vBmi").textContent = bm ? (+bm).toFixed(1) : "--";
+    $("#monPatient").textContent = $("#pid").value.trim() || "New patient";
+  }
+  form.addEventListener("input", refreshLive);
+  form.addEventListener("change", refreshLive);
+  refreshLive();
+
+  // ---------- BMI calculator ----------
+  $("#bmiToggle").addEventListener("click", e => {
+    const box = $("#bmiCalc"); box.hidden = !box.hidden; e.target.setAttribute("aria-expanded", !box.hidden);
+    if (!box.hidden) $("#hcm").focus();
+  });
+  $("#bmiApply").addEventListener("click", () => {
+    const h = parseFloat($("#hcm").value) / 100, w = parseFloat($("#wkg").value);
+    if (!(h > 1 && w > 20)) { toast("Enter a height in cm and a weight in kg"); return; }
+    const bmi = Math.min(60, Math.max(10, w / (h * h)));
+    $("#bmi").value = bmi.toFixed(1); $("#bmiCalc").hidden = true; $("#bmiToggle").setAttribute("aria-expanded", false);
+    refreshLive(); toast(`BMI set to ${bmi.toFixed(1)}`);
+  });
+
+  // ---------- examples ----------
+  const EXAMPLES = {
+    high: { pid: "Example: higher risk", age: 43, sex: "Male", blood_pressure: 173, cholesterol: 174, bmi: 38.8, smoker: "Yes", diabetes: "No", physical_activity: 2, family_history: "Yes", stress_level: 4 },
+    low:  { pid: "Example: lower risk",  age: 70, sex: "Male", blood_pressure: 112, cholesterol: 299, bmi: 19.9, smoker: "No",  diabetes: "No", physical_activity: 1, family_history: "No",  stress_level: 1 },
+  };
+  function fillForm(d) {
+    $("#pid").value = d.pid || "";
+    ["age","blood_pressure","cholesterol","bmi"].forEach(k => $("#" + k).value = d[k]);
+    ["sex","smoker","diabetes","family_history","physical_activity","stress_level"].forEach(k => {
+      const r = form.querySelector(`input[name="${k}"][value="${d[k]}"]`); if (r) r.checked = true;
+    });
+    refreshLive();
+  }
+  $$("[data-example]").forEach(b => b.addEventListener("click", () => { fillForm(EXAMPLES[b.dataset.example]); form.requestSubmit(); }));
+
+  // ---------- read + validate ----------
+  function readForm() {
+    const data = {}, errs = [];
+    $$(".field-err", form).forEach(e => e.remove()); $$("input.bad", form).forEach(e => e.classList.remove("bad"));
+    for (const k of FEATURES) {
+      if (CATS[k] || k === "physical_activity" || k === "stress_level") {
+        const r = form.querySelector(`input[name="${k}"]:checked`);
+        data[k] = CATS[k] ? r.value : Number(r.value); continue;
+      }
+      const el = $("#" + k), v = el.value.trim(), n = Number(v), [lo, hi] = RANGES[k];
+      if (v === "" || isNaN(n) || n < lo || n > hi) {
+        errs.push(k); el.classList.add("bad");
+        el.insertAdjacentHTML("afterend", `<div class="field-err">Enter a value from ${lo} to ${hi}</div>`);
+      } else data[k] = k === "bmi" ? Math.round(n * 10) / 10 : Math.round(n);
+    }
+    return { data, errs };
+  }
+
+  // ---------- advice rules (general guidance, independent of the model) ----------
+  function adviceFor(d, res) {
+    const a = [];
+    const band = res.risk_level;
+    if (band === "High") a.push(["high", "Arrange a clinical review", "The model places this patient in the high-risk group. Consider an ECG, a lipid panel and a cardiology referral."]);
+    else if (band === "Moderate") a.push(["mod", "Schedule a follow-up check", "The estimate is close to the decision threshold. Recheck readings and review risk factors at the next visit."]);
+    else a.push(["low", "Continue routine screening", "The model estimates low risk. Keep up regular health checks."]);
+    if (d.blood_pressure >= 140) a.push(["high", "Manage high blood pressure", `A systolic reading of ${d.blood_pressure} mmHg is in the stage 2 range. Confirm with repeat measurements and discuss treatment.`]);
+    else if (d.blood_pressure >= 130) a.push(["mod", "Watch blood pressure", `${d.blood_pressure} mmHg is stage 1 high blood pressure. Less salt, regular exercise and limited alcohol help.`]);
+    else if (d.blood_pressure >= 120) a.push(["mod", "Blood pressure is elevated", "Lifestyle changes now can stop it from rising further."]);
+    if (d.cholesterol >= 240) a.push(["high", "Lower cholesterol", `Total cholesterol of ${d.cholesterol} mg/dL is high. Review diet and discuss a full lipid profile.`]);
+    else if (d.cholesterol >= 200) a.push(["mod", "Cholesterol is borderline high", "Cut back on saturated fats and recheck in 6–12 months."]);
+    if (d.smoker === "Yes") a.push(["high", "Support quitting smoking", "Smoking is one of the strongest modifiable heart disease risks. Offer cessation support."]);
+    if (d.bmi >= 30) a.push(["high", "Address weight", `A BMI of ${d.bmi} is in the obese range. A structured weight-management plan is advised.`]);
+    else if (d.bmi >= 25) a.push(["mod", "Aim for a healthier weight", `A BMI of ${d.bmi} is overweight. Gradual weight loss lowers heart strain.`]);
+    if (d.physical_activity <= 1) a.push(["mod", "Increase physical activity", "Aim for at least 150 minutes of moderate activity a week, such as brisk walking."]);
+    if (d.stress_level >= 7) a.push(["mod", "Reduce stress", "High stress is linked to raised blood pressure. Consider stress-management support."]);
+    if (d.diabetes === "Yes") a.push(["mod", "Keep blood sugar controlled", "Diabetes raises cardiovascular risk. Check HbA1c regularly."]);
+    if (d.family_history === "Yes") a.push(["mod", "Screen regularly", "A family history of heart disease justifies earlier and more frequent checks."]);
+    if (a.length === 1) a.push(["low", "Readings look healthy", "No individual reading is outside the usual healthy range."]);
+    return a;
+  }
+
+  // ---------- render a result ----------
+  let last = null;
+  function renderResult(d, res, pid) {
+    const p = res.probability_heart_disease, band = res.risk_level;
+    $("#probBig").innerHTML = `${pct(p)}<small>%</small>`;
+    const pill = $("#bandPill"); pill.textContent = `${band} risk`;
+    const mk = $("#marker"); mk.hidden = false; requestAnimationFrame(() => mk.style.left = `calc(${Math.min(99, p * 100)}% - 2px)`);
+    setMonitor(band, p);
+    $("#monStatus").textContent = "Result ready";
+    $("#verdict").innerHTML = res.prediction === 1
+      ? `Model prediction: <strong>heart disease likely</strong> (at or above the 50% threshold).`
+      : `Model prediction: <strong>heart disease unlikely</strong> (below the 50% threshold).`;
+
+    const f = res.factors.filter(x => x.feature !== "sex");
+    const maxAbs = Math.max(0.05, ...f.map(x => Math.abs(x.effect)));
+    $("#factors").innerHTML = f.map(x => {
+      const e = x.effect, w = Math.abs(e) / maxAbs * 50, dir = e > 0.0005 ? "up" : e < -0.0005 ? "down" : "zero";
+      const sign = dir === "up" ? "+" : dir === "down" ? "−" : "";
+      const ref = dir === "zero" && x.value === x.reference ? "at reference" : `${x.value} vs ${x.reference}`;
+      return `<div class="factor"><div class="name">${esc(x.label)}<small>${esc(ref)}</small></div>
+        <div class="bar" role="img" aria-label="${esc(x.label)} ${dir === "up" ? "raises" : dir === "down" ? "lowers" : "does not change"} risk by ${Math.abs(e*100).toFixed(1)} points">${dir !== "zero" ? `<i class="${dir}" style="width:${w}%"></i>` : ""}</div>
+        <div class="val num ${dir}">${sign}${Math.abs(e * 100).toFixed(1)}</div></div>`;
+    }).join("") + `<p class="note">Values are percentage points of probability.</p>`;
+
+    $("#advice").innerHTML = adviceFor(d, res).map(([c, t, s]) => `<li class="${c}"><div><b>${esc(t)}</b><span>${esc(s)}</span></div></li>`).join("");
+    $("#results").hidden = false;
+    last = { d, res, pid, at: new Date() };
+    buildReport();
+  }
+
+  function buildReport() {
+    if (!last) return;
+    const { d, res, pid, at } = last;
+    const rows = [["Age", d.age + " years"], ["Sex", d.sex], ["Blood pressure", d.blood_pressure + " mmHg (" + bpFlag(d.blood_pressure)[0] + ")"],
+      ["Cholesterol", d.cholesterol + " mg/dL (" + cholFlag(d.cholesterol)[0] + ")"], ["BMI", d.bmi + " (" + bmiFlag(d.bmi)[0] + ")"],
+      ["Smoker", d.smoker], ["Diabetes", d.diabetes], ["Physical activity", d.physical_activity + " / 4"],
+      ["Family history", d.family_history], ["Stress level", d.stress_level + " / 9"]];
+    $("#report").innerHTML = `
+      <h1>Heart disease risk screening report</h1>
+      <div>Patient: <b>${esc(pid || "Not recorded")}</b> &nbsp; Date: ${at.toLocaleString()}</div>
+      <div class="rp-result"><b style="font-size:16pt">${pct(res.probability_heart_disease)}% estimated probability: ${res.risk_level} risk</b><br>
+        Model prediction: ${res.label} (threshold 50%). Model: ${esc(res.model)} (tuned).</div>
+      <h2>Readings</h2><table>${rows.map(r => `<tr><th style="text-align:left">${r[0]}</th><td>${esc(r[1])}</td></tr>`).join("")}</table>
+      <h2>Recommended next steps</h2><ul>${adviceFor(d, res).map(a => `<li><b>${esc(a[1])}.</b> ${esc(a[2])}</li>`).join("")}</ul>
+      <p style="margin-top:18pt;font-size:9.5pt">Generated by CardioScreen, an educational machine-learning project trained on synthetic data. This is not a diagnosis. Always consult a qualified clinician.</p>`;
+  }
+
+  // ---------- submit ----------
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    const msg = $("#formMsg"); msg.hidden = true;
+    const { data, errs } = readForm();
+    if (errs.length) { msg.textContent = `Check ${errs.length === 1 ? "this field" : "these fields"}: ${errs.map(k => NAMES[k]).join(", ")}.`; msg.hidden = false; $("#" + errs[0]).focus(); return; }
+    const btn = $("#predictBtn"); btn.disabled = true; btn.textContent = "Checking…";
+    $("#monStatus").textContent = "Analysing";
+    try {
+      const r = await fetch("/api/predict", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+      const res = await r.json();
+      if (!r.ok) throw new Error(res.detail?.[0]?.msg ? `${res.detail[0].loc?.slice(-1)[0]}: ${res.detail[0].msg}` : "The server could not process these readings.");
+      const pid = $("#pid").value.trim();
+      renderResult(data, res, pid);
+      const h = store.get();
+      h.unshift({ id: Date.now(), at: new Date().toISOString(), pid, ...data, probability: res.probability_heart_disease, risk_level: res.risk_level, prediction: res.label });
+      store.set(h.slice(0, 500)); updateCount();
+      if (window.innerWidth <= 980) $("#monitor").scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (ex) {
+      msg.textContent = ex.message === "Failed to fetch" ? "Can't reach the prediction server. Check your connection and try again." : ex.message;
+      msg.hidden = false; $("#monStatus").textContent = "Error";
+    } finally { btn.disabled = false; btn.textContent = "Check risk"; }
+  });
+
+  function resetMonitor() {
+    $("#probBig").innerHTML = `--<small>%</small>`; $("#bandPill").textContent = "No result"; $("#marker").hidden = true;
+    $("#monStatus").textContent = "Waiting for readings"; $("#verdict").innerHTML = `Fill in the form and select <strong>Check risk</strong>.`;
+    setMonitor(null); $("#results").hidden = true; last = null;
+  }
+  form.addEventListener("reset", () => setTimeout(() => { buildScale($("#paScale"), "physical_activity", 0, 4, 2); buildScale($("#stScale"), "stress_level", 1, 9, 5); refreshLive(); resetMonitor(); $("#formMsg").hidden = true; $$(".field-err").forEach(e => e.remove()); }));
+  $("#newBtn").addEventListener("click", () => { form.reset(); window.scrollTo({ top: 0, behavior: "smooth" }); $("#pid").focus(); });
+  $("#printBtn").addEventListener("click", () => { buildReport(); window.print(); });
+
+  // ---------- CSV helpers ----------
+  function toCsv(rows, cols) {
+    const q = v => { const s = String(v ?? ""); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    return [cols.join(","), ...rows.map(r => cols.map(c => q(r[c])).join(","))].join("\n");
+  }
+  function download(name, text) {
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" })); a.download = name;
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 100);
+  }
+  function parseCsv(text) {
+    const rows = []; let row = [], cell = "", q = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) { if (c === '"' && text[i+1] === '"') { cell += '"'; i++; } else if (c === '"') q = false; else cell += c; }
+      else if (c === '"') q = true; else if (c === ",") { row.push(cell); cell = ""; }
+      else if (c === "\n" || c === "\r") { if (c === "\r" && text[i+1] === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
+      else cell += c;
+    }
+    if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
+    const nonEmpty = rows.filter(r => r.some(x => x.trim() !== ""));
+    const head = nonEmpty.shift().map(h => h.trim().toLowerCase().replace(/\s+/g, "_"));
+    return nonEmpty.map(r => Object.fromEntries(head.map((h, i) => [h, (r[i] ?? "").trim()])));
+  }
+
+  // ---------- batch ----------
+  let batchRows = [];
+  $("#templateBtn").addEventListener("click", () => download("cardioscreen_template.csv",
+    toCsv([EXAMPLES.high, EXAMPLES.low].map(({ pid, ...r }) => r), FEATURES)));
+  const drop = $("#drop");
+  ["dragenter","dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
+  ["dragleave","drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
+  drop.addEventListener("drop", e => e.dataTransfer.files[0] && handleFile(e.dataTransfer.files[0]));
+  $("#fileInput").addEventListener("change", e => { e.target.files[0] && handleFile(e.target.files[0]); e.target.value = ""; });
+
+  function normaliseRow(r, i) {
+    const out = {}, problems = [];
+    for (const k of FEATURES) {
+      let v = r[k];
+      if (v === undefined) { problems.push(`missing column "${k}"`); continue; }
+      if (CATS[k]) {
+        const m = CATS[k].find(c => c.toLowerCase() === String(v).toLowerCase() || (c === "Male" && /^m$/i.test(v)) || (c === "Female" && /^f$/i.test(v)) || (c === "Yes" && /^(1|true|y)$/i.test(v)) || (c === "No" && /^(0|false|n)$/i.test(v)));
+        if (!m) problems.push(`${k} "${v}" should be ${CATS[k].join(" or ")}`); else out[k] = m;
+      } else {
+        const n = Number(v), [lo, hi] = RANGES[k];
+        if (v === "" || isNaN(n) || n < lo || n > hi) problems.push(`${k} "${v}" should be ${lo}–${hi}`);
+        else out[k] = k === "bmi" ? n : Math.round(n);
+      }
+    }
+    return { out, problems };
+  }
+
+  async function handleFile(file) {
+    const msg = $("#batchMsg"); msg.hidden = true; $("#batchOut").hidden = true;
+    try {
+      let raw;
+      if (/\.xlsx?$/i.test(file.name)) {
+        const XLSX = await import("https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs");
+        const wb = XLSX.read(await file.arrayBuffer());
+        raw = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: "" })
+          .map(r => Object.fromEntries(Object.entries(r).map(([k, v]) => [k.trim().toLowerCase().replace(/\s+/g, "_"), String(v).trim()])));
+      } else raw = parseCsv(await file.text());
+      if (!raw.length) throw new Error("The file has no data rows.");
+      if (raw.length > 1000) throw new Error(`The file has ${raw.length} rows. Upload 1,000 patients or fewer.`);
+      const patients = [], bad = [];
+      raw.forEach((r, i) => { const { out, problems } = normaliseRow(r, i); problems.length ? bad.push(`Row ${i + 2}: ${problems[0]}`) : patients.push(out); });
+      if (bad.length) throw new Error(`${bad.length} row${bad.length > 1 ? "s" : ""} couldn't be read. ${bad.slice(0, 3).join(". ")}${bad.length > 3 ? "…" : "."}`);
+      const r = await fetch("/api/predict-batch", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ patients }) });
+      const res = await r.json();
+      if (!r.ok) throw new Error("The server couldn't process the file. Check that the values are in range.");
+      const hasTruth = raw[0].heart_disease !== undefined && raw[0].heart_disease !== "";
+      batchRows = patients.map((p, i) => ({ row: i + 1, ...p, probability: res[i].probability_heart_disease, risk_level: res[i].risk_level,
+        prediction: res[i].prediction, ...(hasTruth ? { actual: Number(raw[i].heart_disease) } : {}) }));
+      renderBatch(file.name, hasTruth);
+    } catch (ex) { msg.textContent = ex.message; msg.hidden = false; }
+  }
+
+  function renderBatch(name, hasTruth) {
+    const n = batchRows.length, c = b => batchRows.filter(r => r.risk_level === b).length;
+    const flagged = batchRows.filter(r => r.prediction === 1).length;
+    let stats = `<div class="stat"><b class="num">${n}</b><span>Patients screened</span></div>
+      <div class="stat high"><b class="num">${c("High")}</b><span>High risk</span></div>
+      <div class="stat mod"><b class="num">${c("Moderate")}</b><span>Moderate risk</span></div>
+      <div class="stat low"><b class="num">${c("Low")}</b><span>Low risk</span></div>
+      <div class="stat"><b class="num">${flagged}</b><span>Predicted heart disease</span></div>`;
+    if (hasTruth) {
+      const acc = batchRows.filter(r => r.prediction === r.actual).length / n;
+      stats += `<div class="stat"><b class="num">${(acc * 100).toFixed(1)}%</b><span>Match with the file's heart_disease labels</span></div>`;
+    }
+    $("#batchStats").innerHTML = stats + (hasTruth ? `<p class="note" style="grid-column:1/-1;margin:0">If this file contains patients the model was trained on (such as the original dataset), the match rate will look better than the model really is. Its honest score on unseen patients is in About the model.</p>` : "");
+    $("#batchTitle").textContent = `Results for ${name}`;
+    $("#batchOut").hidden = false; drawBatchTable(hasTruth);
+    toast(`Screened ${n} patients`);
+  }
+  function drawBatchTable(hasTruth = batchRows[0] && "actual" in batchRows[0]) {
+    const f = $("#batchFilter").value;
+    const rows = batchRows.filter(r => !f || r.risk_level === f).sort((a, b) => b.probability - a.probability);
+    $("#batchTable").innerHTML = `<thead><tr><th class="num">Row</th><th class="num">Probability</th><th>Risk</th><th class="num">Age</th><th>Sex</th><th class="num">BP</th><th class="num">Chol</th><th class="num">BMI</th><th>Smoker</th><th>Diabetes</th><th class="num">Activity</th><th>Family hx</th><th class="num">Stress</th>${hasTruth ? "<th>Actual</th>" : ""}</tr></thead>
+      <tbody>${rows.map(r => `<tr><td class="num">${r.row}</td><td class="num"><b>${pct(r.probability)}%</b></td><td><span class="pill ${r.risk_level}">${r.risk_level}</span></td>
+      <td class="num">${r.age}</td><td>${r.sex}</td><td class="num">${r.blood_pressure}</td><td class="num">${r.cholesterol}</td><td class="num">${r.bmi}</td><td>${r.smoker}</td><td>${r.diabetes}</td><td class="num">${r.physical_activity}</td><td>${r.family_history}</td><td class="num">${r.stress_level}</td>
+      ${hasTruth ? `<td>${r.actual ? "Yes" : "No"}</td>` : ""}</tr>`).join("")}</tbody>`;
+  }
+  $("#batchFilter").addEventListener("change", () => drawBatchTable());
+  $("#batchDownload").addEventListener("click", () => download("cardioscreen_batch_results.csv",
+    toCsv(batchRows.map(r => ({ ...r, probability: r.probability.toFixed(4), prediction: r.prediction ? "Heart disease" : "No heart disease" })),
+      ["row", ...FEATURES, "probability", "risk_level", "prediction", ...(batchRows[0] && "actual" in batchRows[0] ? ["actual"] : [])])));
+
+  // ---------- history ----------
+  function updateCount() { const n = store.get().length, el = $("#histCount"); el.textContent = n; el.hidden = n === 0; }
+  function renderHistory() {
+    const all = store.get(), q = $("#histSearch").value.trim().toLowerCase();
+    const h = all.filter(r => !q || (r.pid || "").toLowerCase().includes(q));
+    $("#histEmpty").hidden = all.length > 0; $("#histWrap").hidden = all.length === 0;
+    const c = b => all.filter(r => r.risk_level === b).length;
+    $("#histStats").innerHTML = all.length ? `<div class="stat"><b class="num">${all.length}</b><span>Patients checked</span></div>
+      <div class="stat high"><b class="num">${c("High")}</b><span>High risk</span></div>
+      <div class="stat mod"><b class="num">${c("Moderate")}</b><span>Moderate risk</span></div>
+      <div class="stat low"><b class="num">${c("Low")}</b><span>Low risk</span></div>` : "";
+    $("#histTable").innerHTML = `<thead><tr><th>Date</th><th>Patient</th><th class="num">Probability</th><th>Risk</th><th class="num">Age</th><th>Sex</th><th class="num">BP</th><th class="num">Chol</th><th class="num">BMI</th><th>Smoker</th><th></th></tr></thead>
+      <tbody>${h.map(r => `<tr><td>${new Date(r.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</td><td>${esc(r.pid || "—")}</td>
+      <td class="num"><b>${pct(r.probability)}%</b></td><td><span class="pill ${r.risk_level}">${r.risk_level}</span></td><td class="num">${r.age}</td><td>${r.sex}</td>
+      <td class="num">${r.blood_pressure}</td><td class="num">${r.cholesterol}</td><td class="num">${r.bmi}</td><td>${r.smoker}</td>
+      <td><button class="link-btn" data-open="${r.id}">Open</button></td></tr>`).join("") || `<tr><td colspan="11">No matches for "${esc(q)}"</td></tr>`}</tbody>`;
+  }
+  $("#histSearch").addEventListener("input", renderHistory);
+  $("#histTable").addEventListener("click", e => {
+    const id = e.target.dataset?.open; if (!id) return;
+    const r = store.get().find(x => String(x.id) === id); if (!r) return;
+    fillForm(r); showTab("tab-assess"); form.requestSubmit();
+  });
+  $("#histExport").addEventListener("click", () => {
+    const h = store.get(); if (!h.length) { toast("History is empty"); return; }
+    download("cardioscreen_history.csv", toCsv(h, ["at", "pid", ...FEATURES, "probability", "risk_level", "prediction"]));
+  });
+  $("#histClear").addEventListener("click", () => {
+    if (!store.get().length) return;
+    const b = $("#histClear");
+    if (b.dataset.confirm) { store.set([]); updateCount(); renderHistory(); b.textContent = "Clear history"; delete b.dataset.confirm; toast("History cleared"); }
+    else { b.dataset.confirm = 1; b.textContent = "Select again to confirm"; setTimeout(() => { b.textContent = "Clear history"; delete b.dataset.confirm; }, 4000); }
+  });
+  updateCount();
+
+  // ---------- model tab ----------
+  let modelLoaded = false;
+  async function loadModel() {
+    if (modelLoaded) return;
+    try {
+      const m = await (await fetch("/api/model-info")).json(); modelLoaded = true;
+      const t = m.test_metrics, bp = Object.entries(m.best_params).map(([k, v]) => `${k.replace(/_/g, " ")} ${v}`).join(", ");
+      $("#modelLead").textContent = `${m.model_name} classifier (${bp}), trained on ${m.n_train} patients and tested on ${m.n_test} patients it had never seen.`;
+      $("#modelStats").innerHTML = [["accuracy","Accuracy"],["precision","Precision"],["recall","Recall (sensitivity)"],["f1","F1 score"],["roc_auc","ROC-AUC"]]
+        .map(([k, l]) => `<div class="stat"><b class="num">${k === "roc_auc" ? t[k].toFixed(2) : (t[k] * 100).toFixed(1) + "%"}</b><span>${l}${k === "roc_auc" ? " (0.5 = chance)" : ""}</span></div>`).join("");
+      const [[tn, fp], [fn, tp]] = m.confusion_matrix, mx = Math.max(tn, fp, fn, tp);
+      const cell = (v, good) => `<div class="cell" style="background:${good ? `rgba(30,158,106,${0.12 + 0.5 * v / mx})` : `rgba(215,38,61,${0.08 + 0.4 * v / mx})`}"><b class="num">${v}</b>${good ? "correct" : "wrong"}</div>`;
+      $("#cm").innerHTML = `<div></div><div class="hdr">Predicted no</div><div class="hdr">Predicted yes</div>
+        <div class="side">Actual no</div>${cell(tn, true)}${cell(fp, false)}<div class="side">Actual yes</div>${cell(fn, false)}${cell(tp, true)}`;
+      const imp = Object.entries(m.feature_importance), im = Math.max(...imp.map(([, v]) => Math.abs(v)));
+      const lbl = { age:"Age", sex:"Sex", blood_pressure:"Blood pressure", cholesterol:"Cholesterol", bmi:"BMI", smoker:"Smoker", diabetes:"Diabetes", physical_activity:"Physical activity", family_history:"Family history", stress_level:"Stress level" };
+      $("#imp").innerHTML = imp.map(([k, v]) => `<div class="imp"><span>${lbl[k] || k}</span><div class="bar"><i style="${v >= 0 ? `left:50%;background:var(--focus)` : `right:50%;background:#9aabb3`};width:${Math.abs(v) / im * 50}%"></i></div><span class="num" style="text-align:right">${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(3)}</span></div>`).join("")
+        + `<p class="note">Negative values mean shuffling the feature slightly improved the score, so the model gains nothing reliable from it.</p>`;
+      const rows = m.test_results;
+      $("#cmpTable").innerHTML = `<thead><tr><th>Model</th><th class="num">Accuracy</th><th class="num">Precision</th><th class="num">Recall</th><th class="num">F1</th><th class="num">ROC-AUC</th></tr></thead>
+        <tbody>${rows.map(r => `<tr${/FINAL/.test(r.Model) ? ' style="font-weight:600;background:#f2f8fc"' : ""}><td>${esc(r.Model.replace(" — FINAL", " (final model)"))}</td>${["accuracy","precision","recall","f1","roc_auc"].map(k => `<td class="num">${r[k].toFixed(3)}</td>`).join("")}</tr>`).join("")}</tbody>`;
+    } catch { $("#modelLead").textContent = "Model details couldn't be loaded. Refresh the page to try again."; }
+  }
+})();
+</script>
+</body>
+</html>

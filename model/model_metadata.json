@@ -1,0 +1,227 @@
+{
+  "model_name": "Gradient Boosting",
+  "best_params": {
+    "learning_rate": 0.05,
+    "max_depth": 3,
+    "n_estimators": 50
+  },
+  "test_metrics": {
+    "accuracy": 0.55,
+    "precision": 0.5556,
+    "recall": 0.7547,
+    "f1": 0.64,
+    "roc_auc": 0.5301
+  },
+  "cv_roc_auc": 0.5728,
+  "categorical_features": [
+    "sex",
+    "smoker",
+    "diabetes",
+    "family_history"
+  ],
+  "numeric_features": [
+    "age",
+    "blood_pressure",
+    "cholesterol",
+    "bmi",
+    "physical_activity",
+    "stress_level"
+  ],
+  "categories": {
+    "sex": [
+      "Female",
+      "Male"
+    ],
+    "smoker": [
+      "No",
+      "Yes"
+    ],
+    "diabetes": [
+      "No",
+      "Yes"
+    ],
+    "family_history": [
+      "No",
+      "Yes"
+    ]
+  },
+  "numeric_ranges": {
+    "age": [
+      30.0,
+      79.0
+    ],
+    "blood_pressure": [
+      90.0,
+      179.0
+    ],
+    "cholesterol": [
+      150.0,
+      299.0
+    ],
+    "bmi": [
+      18.1,
+      40.0
+    ],
+    "physical_activity": [
+      0.0,
+      4.0
+    ],
+    "stress_level": [
+      1.0,
+      9.0
+    ]
+  },
+  "n_train": 400,
+  "n_test": 100,
+  "sklearn_version": "1.9.1",
+  "confusion_matrix": [
+    [
+      15,
+      32
+    ],
+    [
+      13,
+      40
+    ]
+  ],
+  "feature_importance": {
+    "smoker": 0.0241,
+    "age": 0.0192,
+    "bmi": 0.0186,
+    "sex": 0.0084,
+    "physical_activity": 0.0004,
+    "family_history": -0.0009,
+    "diabetes": -0.0014,
+    "stress_level": -0.0048,
+    "blood_pressure": -0.023,
+    "cholesterol": -0.0267
+  },
+  "cv_results": [
+    {
+      "Model": "Gradient Boosting",
+      "accuracy": 0.555,
+      "precision": 0.5761,
+      "recall": 0.6203,
+      "f1": 0.5953,
+      "roc_auc": 0.5607
+    },
+    {
+      "Model": "K-Nearest Neighbours",
+      "accuracy": 0.5025,
+      "precision": 0.5305,
+      "recall": 0.6293,
+      "f1": 0.5744,
+      "roc_auc": 0.5606
+    },
+    {
+      "Model": "Support Vector Machine",
+      "accuracy": 0.5125,
+      "precision": 0.5381,
+      "recall": 0.6391,
+      "f1": 0.5816,
+      "roc_auc": 0.5383
+    },
+    {
+      "Model": "Logistic Regression",
+      "accuracy": 0.535,
+      "precision": 0.5518,
+      "recall": 0.6951,
+      "f1": 0.6137,
+      "roc_auc": 0.5311
+    },
+    {
+      "Model": "Random Forest",
+      "accuracy": 0.505,
+      "precision": 0.5345,
+      "recall": 0.5876,
+      "f1": 0.5577,
+      "roc_auc": 0.5145
+    },
+    {
+      "Model": "Baseline (majority class)",
+      "accuracy": 0.5325,
+      "precision": 0.5325,
+      "recall": 1.0,
+      "f1": 0.6949,
+      "roc_auc": 0.5
+    },
+    {
+      "Model": "Decision Tree",
+      "accuracy": 0.46,
+      "precision": 0.4914,
+      "recall": 0.653,
+      "f1": 0.5569,
+      "roc_auc": 0.4621
+    }
+  ],
+  "test_results": [
+    {
+      "Model": "Baseline (majority class)",
+      "accuracy": 0.53,
+      "precision": 0.53,
+      "recall": 1.0,
+      "f1": 0.6928,
+      "roc_auc": 0.5
+    },
+    {
+      "Model": "Logistic Regression",
+      "accuracy": 0.56,
+      "precision": 0.5616,
+      "recall": 0.7736,
+      "f1": 0.6508,
+      "roc_auc": 0.5046
+    },
+    {
+      "Model": "K-Nearest Neighbours",
+      "accuracy": 0.53,
+      "precision": 0.5455,
+      "recall": 0.6792,
+      "f1": 0.605,
+      "roc_auc": 0.4833
+    },
+    {
+      "Model": "Decision Tree",
+      "accuracy": 0.53,
+      "precision": 0.5333,
+      "recall": 0.9057,
+      "f1": 0.6713,
+      "roc_auc": 0.4942
+    },
+    {
+      "Model": "Random Forest",
+      "accuracy": 0.54,
+      "precision": 0.566,
+      "recall": 0.566,
+      "f1": 0.566,
+      "roc_auc": 0.5221
+    },
+    {
+      "Model": "Gradient Boosting",
+      "accuracy": 0.54,
+      "precision": 0.5556,
+      "recall": 0.6604,
+      "f1": 0.6034,
+      "roc_auc": 0.5391
+    },
+    {
+      "Model": "Support Vector Machine",
+      "accuracy": 0.57,
+      "precision": 0.5806,
+      "recall": 0.6792,
+      "f1": 0.6261,
+      "roc_auc": 0.4119
+    },
+    {
+      "Model": "Gradient Boosting (tuned) \u2014 FINAL",
+      "accuracy": 0.55,
+      "precision": 0.5556,
+      "recall": 0.7547,
+      "f1": 0.64,
+      "roc_auc": 0.5301
+    }
+  ],
+  "class_balance": {
+    "no": 234,
+    "yes": 266
+  }
+}
