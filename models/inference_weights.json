@@ -41,18 +41,85 @@
     1.4025668433269054,
     2.5996141540620985
   ],
-  "lr_intercept": 0.030182989001658556,
+  "champion_model": "GradientBoostingClassifier",
+  "thresholds": {
+    "standard": 0.5,
+    "balanced": 0.46,
+    "high_sensitivity": 0.42
+  },
+  "operating_modes": {
+    "standard": {
+      "name": "Standard Baseline (T = 0.50)",
+      "description": "Balanced clinical baseline operating at standard 50% probability cutoff.",
+      "metrics": {
+        "threshold": 0.5,
+        "accuracy": 0.51,
+        "recall": 0.6981,
+        "precision": 0.5286,
+        "f1": 0.6016,
+        "specificity": 0.2979,
+        "tp": 37,
+        "fp": 33,
+        "tn": 14,
+        "fn": 16
+      }
+    },
+    "balanced_f1": {
+      "name": "Balanced F1 Operating Mode (T = 0.46)",
+      "description": "Optimized trade-off threshold maximizing F1 score and boosting recall from 69.8% to 81.1%.",
+      "metrics": {
+        "threshold": 0.46,
+        "accuracy": 0.55,
+        "recall": 0.8113,
+        "precision": 0.5513,
+        "f1": 0.6565,
+        "specificity": 0.2553,
+        "tp": 43,
+        "fp": 35,
+        "tn": 12,
+        "fn": 10
+      }
+    },
+    "high_sensitivity": {
+      "name": "High-Sensitivity Triage (T = 0.42)",
+      "description": "Aggressive early-detection triage mode catching 88.7% of disease cases, reducing false negatives to 6.",
+      "metrics": {
+        "threshold": 0.42,
+        "accuracy": 0.53,
+        "recall": 0.8868,
+        "precision": 0.5341,
+        "f1": 0.6667,
+        "specificity": 0.1277,
+        "tp": 47,
+        "fp": 41,
+        "tn": 6,
+        "fn": 6
+      }
+    }
+  },
+  "lr_intercept": -0.03235091907914503,
   "lr_coefficients": [
-    -0.05781163442172574,
-    -0.1027327826947277,
-    -0.031199876863480195,
-    0.019076146455850634,
-    0.024866060388241636,
-    -0.0037767906651204005,
-    0.042958422686402896,
-    0.07095302473486759,
-    0.025181065270862463,
-    0.00046694162338206983
+    -0.1088912454420019,
+    -0.18504465449190882,
+    -0.058933241972408505,
+    0.028052608636544768,
+    0.03884484757365971,
+    -0.00045333358019168657,
+    0.10962025251446328,
+    0.20850980417963255,
+    0.047522359731160604,
+    -0.03669268665288641
   ],
-  "best_model_name": "Gradient Boosting"
+  "gb_feature_importances": [
+    0.12627673994498007,
+    0.2538830538103882,
+    0.20248439696291548,
+    0.2634326501879312,
+    0.06231754151086147,
+    0.04517619214501136,
+    0.008128652714665237,
+    0.011948133954705842,
+    0.016205871926365,
+    0.010146766842176053
+  ]
 }
