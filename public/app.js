@@ -1,9 +1,10 @@
 /**
  * CardioPredict AI - Frontend Logic & Dual Inference Engine
- * Provides reactive UI bindings, presets, SVG gauge animation, and seamless API + client-side inference.
+ * Provides reactive UI bindings, presets, SVG gauge animation,
+ * interactive clinical threshold mode switching, and dual-mode inference.
  */
 
-// Offline/Client-side exact model parameters matching trained pipeline
+// Model parameters matching trained pipeline (Single Source of Truth)
 const CLIENT_MODEL = {
   features: [
     "age", "blood_pressure", "cholesterol", "bmi", "physical_activity", "stress_level",
@@ -20,7 +21,7 @@ const CLIENT_MODEL = {
     0.0249,  // physical_activity
     -0.0366, // stress_level
     0.0362,  // sex_Male (One-Hot Encoded)
-    0.3541,  // smoker_Yes (One-Hot Encoded, primary statistical driver)
+    0.3541,  // smoker_Yes (One-Hot Encoded, verified statistical risk factor)
     -0.0221, // diabetes_Yes (One-Hot Encoded)
     -0.0185  // family_history_Yes (One-Hot Encoded)
   ]
@@ -42,7 +43,25 @@ const PRESETS = {
   }
 };
 
+// Threshold Mode Descriptions
+const THRESHOLD_DESCRIPTIONS = {
+  "0.50": {
+    label: "T = 0.50 (Standard Baseline)",
+    hint: "Standard 50% cutoff for routine diagnostic assessment (Holdout Recall: 69.8%, 16 false negatives)."
+  },
+  "0.46": {
+    label: "T = 0.46 (Balanced F1)",
+    hint: "Optimized cutoff maximizing F1 score (Holdout Recall: 81.1%, reclaims 6 borderline cardiac patients)."
+  },
+  "0.42": {
+    label: "T = 0.42 (High-Sensitivity)",
+    hint: "Aggressive early-detection triage cutoff catching 88.7% of disease cases (reclaims 10 patients, FN drops to 6)."
+  }
+};
+
 document.addEventListener("DOMContentLoaded", () => {
+  let currentThreshold = 0.50;
+
   // UI Element References
   const form = document.getElementById("prediction-form");
   const ageInput = document.getElementById("age");
@@ -65,12 +84,17 @@ document.addEventListener("DOMContentLoaded", () => {
   const diagnosisText = document.getElementById("diagnosis-text");
   const diagnosisExp = document.getElementById("diagnosis-explanation");
   const riskFactorsList = document.getElementById("risk-factors-list");
+  const protectiveFactorsList = document.getElementById("protective-factors-list");
   const guidanceText = document.getElementById("guidance-text");
   const vectorDisplay = document.getElementById("encoded-vector-display");
   const statusIndicator = document.getElementById("status-indicator");
   const statusText = document.getElementById("status-text");
 
-  // Gauge calculation (circumference = 2 * PI * 76 = ~477.52)
+  const currentThresholdLabel = document.getElementById("current-threshold-label");
+  const thresholdHint = document.getElementById("threshold-hint");
+  const thresholdGroup = document.getElementById("threshold-group");
+
+  // Gauge calculation
   const radius = progressCircle.r.baseVal.value;
   const circumference = 2 * Math.PI * radius;
   progressCircle.style.strokeDasharray = `${circumference} ${circumference}`;
@@ -103,7 +127,7 @@ document.addEventListener("DOMContentLoaded", () => {
   [ageInput, bpInput, cholInput, bmiInput, actInput, stressInput].forEach(slider => {
     slider.addEventListener("input", () => {
       updateSliderLabels();
-      runAssessment(); // Live reactive calculation
+      runAssessment();
     });
   });
 
@@ -125,6 +149,24 @@ document.addEventListener("DOMContentLoaded", () => {
   setupToggle("smoker-group", "smoker");
   setupToggle("diabetes-group", "diabetes");
   setupToggle("family-group", "family_history");
+
+  // Threshold Switcher Handlers
+  if (thresholdGroup) {
+    thresholdGroup.querySelectorAll(".threshold-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        thresholdGroup.querySelectorAll(".threshold-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentThreshold = parseFloat(btn.dataset.threshold);
+        
+        const thKey = currentThreshold.toFixed(2);
+        if (THRESHOLD_DESCRIPTIONS[thKey]) {
+          currentThresholdLabel.textContent = THRESHOLD_DESCRIPTIONS[thKey].label;
+          thresholdHint.textContent = THRESHOLD_DESCRIPTIONS[thKey].hint;
+        }
+        runAssessment();
+      });
+    });
+  }
 
   // Presets handler
   document.querySelectorAll(".preset-btn").forEach(btn => {
@@ -162,7 +204,6 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // Get current form data
   function getFormData() {
     return {
       age: parseFloat(ageInput.value),
@@ -174,18 +215,19 @@ document.addEventListener("DOMContentLoaded", () => {
       diabetes: document.getElementById("diabetes").value,
       physical_activity: parseFloat(actInput.value),
       family_history: document.getElementById("family_history").value,
-      stress_level: parseFloat(stressInput.value)
+      stress_level: parseFloat(stressInput.value),
+      threshold: currentThreshold
     };
   }
 
   // Client-Side Math Fallback (One-Hot Encoded Pipeline)
-  function clientInference(data) {
+  function clientInference(data, cutoff) {
     const numVals = [
       data.age, data.blood_pressure, data.cholesterol, data.bmi, data.physical_activity, data.stress_level
     ];
     const scaledNums = numVals.map((v, i) => (v - CLIENT_MODEL.means[i]) / CLIENT_MODEL.scales[i]);
 
-    // One-Hot Encoding (drop='first'): Male=1, Smoker Yes=1, Diabetes Yes=1, Family History Yes=1
+    // One-Hot Encoding (drop='if_binary'): Male=1, Smoker Yes=1, Diabetes Yes=1, Family History Yes=1
     const sexMale = data.sex === "Male" ? 1.0 : 0.0;
     const smokerYes = data.smoker === "Yes" ? 1.0 : 0.0;
     const diabetesYes = data.diabetes === "Yes" ? 1.0 : 0.0;
@@ -199,7 +241,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     const prob = 1.0 / (1.0 + Math.exp(-z));
     const percent = prob * 100;
-    const pred = prob >= 0.50 ? 1 : 0;
+    const pred = prob >= cutoff ? 1 : 0;
 
     let tier = "Moderate Risk";
     let badgeClass = "moderate";
@@ -211,25 +253,54 @@ document.addEventListener("DOMContentLoaded", () => {
       badgeClass = "high";
     }
 
-    const factors = [];
-    if (smokerYes) factors.push({ text: "Active Tobacco Smoking (Statistically verified risk factor, p=0.048)", level: "red" });
-    if (data.blood_pressure >= 130) factors.push({ text: `Elevated Systolic Blood Pressure (${data.blood_pressure} mmHg - Stage 1/2 Hypertension)`, level: "red" });
-    if (data.cholesterol >= 200) factors.push({ text: `Hypercholesterolemia (${data.cholesterol} mg/dL - Above standard threshold)`, level: "amber" });
-    if (data.bmi >= 30) factors.push({ text: `Obesity category BMI (${data.bmi.toFixed(1)} kg/m²)`, level: "amber" });
-    else if (data.bmi >= 25) factors.push({ text: `Overweight BMI (${data.bmi.toFixed(1)} kg/m²)`, level: "amber" });
-    if (diabetesYes) factors.push({ text: "Diagnosed Diabetes Mellitus comorbidity", level: "amber" });
-    if (familyYes) factors.push({ text: "Familial predisposition / positive cardiovascular history", level: "amber" });
-    if (data.physical_activity <= 1) factors.push({ text: "Sedentary lifestyle (Low weekly physical activity)", level: "amber" });
-    if (data.stress_level >= 7) factors.push({ text: `Severe perceived psychological stress (${data.stress_level}/9)`, level: "amber" });
-    if (factors.length === 0) factors.push({ text: "No acute adverse cardiovascular indicators detected", level: "green" });
+    // Elevated Risk Factors
+    const riskFactors = [];
+    if (smokerYes) riskFactors.push({ text: "Active Tobacco Smoking (verified statistical risk driver, p=0.048)", level: "red" });
+    if (data.blood_pressure >= 140) riskFactors.push({ text: `Stage 2 Hypertension (${data.blood_pressure} mmHg)`, level: "red" });
+    else if (data.blood_pressure >= 130) riskFactors.push({ text: `Stage 1 Hypertension (${data.blood_pressure} mmHg)`, level: "amber" });
+    if (data.cholesterol >= 240) riskFactors.push({ text: `High Total Serum Cholesterol (${data.cholesterol} mg/dL)`, level: "amber" });
+    else if (data.cholesterol >= 200) riskFactors.push({ text: `Borderline High Cholesterol (${data.cholesterol} mg/dL)`, level: "amber" });
+    if (data.bmi >= 30) riskFactors.push({ text: `Obesity category BMI (${data.bmi.toFixed(1)} kg/m²)`, level: "amber" });
+    else if (data.bmi >= 25) riskFactors.push({ text: `Overweight BMI (${data.bmi.toFixed(1)} kg/m²)`, level: "amber" });
+    if (diabetesYes) riskFactors.push({ text: "Diagnosed Diabetes Mellitus comorbidity", level: "amber" });
+    if (familyYes) riskFactors.push({ text: "Familial predisposition / positive cardiovascular history", level: "amber" });
+    if (data.physical_activity <= 1) riskFactors.push({ text: "Sedentary lifestyle (Low weekly physical activity)", level: "amber" });
+    if (data.stress_level >= 7) riskFactors.push({ text: `Severe perceived psychological stress (${data.stress_level}/9)`, level: "amber" });
+    if (riskFactors.length === 0) riskFactors.push({ text: "No acute elevated cardiovascular risk indicators", level: "green" });
+
+    // Protective Factors
+    const protectiveFactors = [];
+    if (!smokerYes) protectiveFactors.push({ text: "Non-smoker (Zero active tobacco exposure)", level: "green" });
+    if (data.blood_pressure < 120) protectiveFactors.push({ text: `Optimal Resting Blood Pressure (${data.blood_pressure} mmHg)`, level: "green" });
+    if (data.cholesterol < 200) protectiveFactors.push({ text: `Desirable Serum Cholesterol (${data.cholesterol} mg/dL)`, level: "green" });
+    if (data.bmi >= 18.5 && data.bmi < 25.0) protectiveFactors.push({ text: `Healthy Normal Body Mass Index (${data.bmi.toFixed(1)} kg/m²)`, level: "green" });
+    if (data.physical_activity >= 3) protectiveFactors.push({ text: `High Regular Physical Activity (${data.physical_activity} days/week)`, level: "green" });
+    if (!diabetesYes) protectiveFactors.push({ text: "No Diagnosed Diabetes Mellitus", level: "green" });
+    if (!familyYes) protectiveFactors.push({ text: "No Reported Cardiovascular Family History", level: "green" });
+    if (data.stress_level <= 3) protectiveFactors.push({ text: "Low Perceived Stress Level", level: "green" });
+    if (protectiveFactors.length === 0) protectiveFactors.push({ text: "Standard baseline clinical profile", level: "amber" });
+
+    // Diagnosis label reflecting cutoff
+    let diagLabel = "Negative (Low Likelihood of Disease)";
+    if (pred === 1) {
+      if (cutoff === 0.42 && prob < 0.50) {
+        diagLabel = "Positive (High-Sensitivity Triage Alert)";
+      } else if (cutoff === 0.46 && prob < 0.50) {
+        diagLabel = "Positive (Balanced F1 Reclaimed Case)";
+      } else {
+        diagLabel = "Positive (Heart Disease Indicated)";
+      }
+    }
 
     return {
       prediction: pred,
-      diagnosis: pred === 1 ? "Positive (Heart Disease Indicated)" : "Negative (Low Likelihood of Disease)",
+      diagnosis: diagLabel,
       probability_percent: percent,
+      threshold_used: cutoff,
       risk_tier: tier,
       badge_class: badgeClass,
-      risk_factors: factors,
+      risk_factors: riskFactors,
+      protective_factors: protectiveFactors,
       encoded_vector: {
         "age (scaled)": scaledNums[0].toFixed(3),
         "blood_pressure (scaled)": scaledNums[1].toFixed(3),
@@ -254,18 +325,23 @@ document.addEventListener("DOMContentLoaded", () => {
 
     diagnosisText.textContent = res.diagnosis;
 
-    if (res.probability_percent < 35) {
-      diagnosisExp.textContent = "The evaluated physiological vitals and lifestyle parameters show minimal indicators for cardiovascular risk.";
-      guidanceText.textContent = "Maintain current balanced cardiovascular lifestyle. Continue regular routine health checkups and balanced nutrition.";
-    } else if (res.probability_percent < 60) {
-      diagnosisExp.textContent = "Clinical vitals suggest intermediate cardiac strain. Lifestyle intervention and continuous observation recommended.";
-      guidanceText.textContent = "Schedule routine blood pressure and lipid monitoring. Implement dietary moderation (reduced sodium, lower saturated fats) and aerobic exercise.";
+    // Format explanation according to threshold mode
+    const prob = res.probability_percent / 100;
+    const cutoff = res.threshold_used || currentThreshold;
+
+    if (res.prediction === 1) {
+      if (cutoff < 0.50 && prob < 0.50) {
+        diagnosisExp.textContent = `Patient risk probability (${res.probability_percent.toFixed(1)}%) meets the adjusted clinical threshold (T = ${cutoff.toFixed(2)}). Under standard 0.50 cutoff this patient would be missed as a false negative.`;
+      } else {
+        diagnosisExp.textContent = `Multiple clinical markers indicate elevated probability (${res.probability_percent.toFixed(1)}% ≥ T=${cutoff.toFixed(2)}) of underlying cardiovascular disease.`;
+      }
+      guidanceText.textContent = "Immediate clinical consultation with a cardiologist recommended. Implement smoking cessation protocol, formal lipid management, and structured hypertension therapy.";
     } else {
-      diagnosisExp.textContent = "Multiple clinical markers (e.g. smoking, hypertension, or elevated cholesterol) indicate elevated probability of heart disease.";
-      guidanceText.textContent = "Clinical consultation with a cardiologist recommended. Smoking cessation, structured hypertension therapy, and lipid management are strongly advised.";
+      diagnosisExp.textContent = `Patient evaluated risk (${res.probability_percent.toFixed(1)}%) remains safely below the clinical threshold (T = ${cutoff.toFixed(2)}).`;
+      guidanceText.textContent = "Maintain current balanced cardiovascular lifestyle. Continue regular routine health checkups and balanced nutrition.";
     }
 
-    // Factors list
+    // Render Risk Factors
     riskFactorsList.innerHTML = "";
     res.risk_factors.forEach(f => {
       const li = document.createElement("li");
@@ -273,7 +349,17 @@ document.addEventListener("DOMContentLoaded", () => {
       riskFactorsList.appendChild(li);
     });
 
-    // Encoded vector list
+    // Render Protective Factors
+    if (protectiveFactorsList) {
+      protectiveFactorsList.innerHTML = "";
+      res.protective_factors.forEach(f => {
+        const li = document.createElement("li");
+        li.innerHTML = `<span class="bullet ${f.level}"></span> ${f.text}`;
+        protectiveFactorsList.appendChild(li);
+      });
+    }
+
+    // Render Encoded Vector
     vectorDisplay.innerHTML = "";
     for (const [k, v] of Object.entries(res.encoded_vector)) {
       const item = document.createElement("div");
@@ -283,12 +369,11 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  // Core Assessment Runner (Dual API + Client Mode)
+  // Core Assessment Runner
   async function runAssessment() {
     const data = getFormData();
 
     try {
-      // Attempt API call to serverless backend
       const response = await fetch("/api/predict", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -299,22 +384,26 @@ document.addEventListener("DOMContentLoaded", () => {
         const apiRes = await response.json();
         statusIndicator.className = "status-indicator online";
         statusText.textContent = "API Active";
-        // Format factors
-        const formattedFactors = apiRes.contributing_risk_factors.map(t => ({
+
+        const formattedRisk = apiRes.contributing_risk_factors.map(t => ({
           text: t,
-          level: t.includes("Smoking") || t.includes("Hypertension") ? "red" : "amber"
+          level: t.includes("Smoking") || t.includes("Hypertension") || t.includes("Stage 2") ? "red" : "amber"
         }));
-        if (formattedFactors.length === 0) {
-          formattedFactors.push({ text: "No acute adverse cardiovascular indicators detected", level: "green" });
-        }
+
+        const formattedProt = apiRes.protective_factors.map(t => ({
+          text: t,
+          level: "green"
+        }));
 
         renderResult({
           prediction: apiRes.prediction,
           diagnosis: apiRes.diagnosis,
           probability_percent: apiRes.probability_percent,
+          threshold_used: apiRes.threshold_used,
           risk_tier: apiRes.risk_tier,
           badge_class: apiRes.badge_color === "red" ? "high" : apiRes.badge_color === "amber" ? "moderate" : "low",
-          risk_factors: formattedFactors,
+          risk_factors: formattedRisk,
+          protective_factors: formattedProt,
           encoded_vector: apiRes.encoded_feature_vector
         });
         return;
@@ -323,10 +412,10 @@ document.addEventListener("DOMContentLoaded", () => {
       // Fallback silently to client inference
     }
 
-    // Client-side execution
+    // Client-side fallback
     statusIndicator.className = "status-indicator client";
     statusText.textContent = "Client Engine";
-    const clientRes = clientInference(data);
+    const clientRes = clientInference(data, currentThreshold);
     renderResult(clientRes);
   }
 

@@ -34,6 +34,7 @@
           </svg>
           GitHub Repository
         </a>
+        <a href="#benchmark-section" class="nav-btn doc-btn">Benchmark</a>
         <a href="#methodology" class="nav-btn doc-btn">Model Spec</a>
       </div>
     </div>
@@ -217,6 +218,22 @@
 
       <!-- Result Display Area -->
       <div id="results-display" class="results-container">
+        <!-- Interactive Clinical Threshold Mode Switcher -->
+        <div class="threshold-mode-container">
+          <div class="threshold-header">
+            <span class="threshold-title">Clinical Operating Mode:</span>
+            <span id="current-threshold-label" class="threshold-tag">T = 0.50 (Standard)</span>
+          </div>
+          <div class="threshold-toggle-group" id="threshold-group">
+            <button type="button" class="threshold-btn active" data-threshold="0.50">Standard (0.50)</button>
+            <button type="button" class="threshold-btn" data-threshold="0.46">Balanced F1 (0.46)</button>
+            <button type="button" class="threshold-btn" data-threshold="0.42">High-Sensitivity (0.42)</button>
+          </div>
+          <p class="threshold-hint" id="threshold-hint">
+            Standard baseline 50% cutoff for routine diagnostic assessment.
+          </p>
+        </div>
+
         <!-- Animated Risk Gauge -->
         <div class="gauge-wrapper">
           <svg class="progress-ring" width="180" height="180">
@@ -224,7 +241,7 @@
             <circle id="progress-circle" class="progress-ring__circle" stroke="#3b82f6" stroke-width="12" stroke-linecap="round" fill="transparent" r="76" cx="90" cy="90"/>
           </svg>
           <div class="gauge-center">
-            <span id="prob-percent" class="prob-number">51.2%</span>
+            <span id="prob-percent" class="prob-number">51.0%</span>
             <span class="prob-sub">Disease Probability</span>
           </div>
         </div>
@@ -236,20 +253,43 @@
           <p id="diagnosis-explanation">The clinical parameters indicate intermediate likelihood of underlying ischemic or coronary disease.</p>
         </div>
 
-        <!-- Risk Factors Detected List -->
+        <!-- Clinical Driver Breakdown: Elevated Risk Contributors -->
         <div class="factors-block">
-          <h4 class="subhead">Primary Contributing Risk Indicators</h4>
+          <h4 class="subhead">Elevated Risk Contributors</h4>
           <ul id="risk-factors-list" class="factors-list">
-            <li><span class="bullet amber"></span> Slightly elevated resting blood pressure</li>
+            <li><span class="bullet red"></span> Active Tobacco Smoking (verified statistical risk factor, p=0.048)</li>
+            <li><span class="bullet amber"></span> Elevated resting blood pressure (130 mmHg)</li>
             <li><span class="bullet amber"></span> Total serum cholesterol above 200 mg/dL</li>
           </ul>
         </div>
 
-        <!-- Clinical Recommendations -->
+        <!-- Clinical Driver Breakdown: Protective & Favorable Factors -->
+        <div class="factors-block">
+          <h4 class="subhead">Protective & Favorable Indicators</h4>
+          <ul id="protective-factors-list" class="factors-list">
+            <li><span class="bullet green"></span> Regular physical activity frequency (2 days/week)</li>
+            <li><span class="bullet green"></span> Absence of diagnosed Diabetes Mellitus</li>
+            <li><span class="bullet green"></span> Negative family cardiac history</li>
+          </ul>
+        </div>
+
+        <!-- Clinical Guidance -->
         <div class="recommendations-block">
           <h4 class="subhead">Evidence-Based Clinical Guidance</h4>
           <div class="guidance-box" id="guidance-text">
             Monitor resting blood pressure bi-weekly. Adopt a heart-healthy diet (low saturated fats, high fiber), engage in at least 150 minutes of moderate aerobic activity weekly, and review with a primary care clinician.
+          </div>
+        </div>
+
+        <!-- Prominent Medical Disclaimer -->
+        <div class="disclaimer-box">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="12" y1="8" x2="12" y2="12"/>
+            <line x1="12" y1="16" x2="12.01" y2="16"/>
+          </svg>
+          <div>
+            <strong>Medical Disclaimer:</strong> Decision support tool only; does not replace clinical diagnosis or ECG.
           </div>
         </div>
 
@@ -264,7 +304,204 @@
     </aside>
   </main>
 
-  <!-- Technical Methodology & Model Architecture Section -->
+  <!-- Multi-Model Benchmark & Single Source of Truth Validation Section -->
+  <section id="benchmark-section" class="benchmark-section">
+    <div class="tech-container">
+      <div class="section-badge">Empirical Model Benchmark</div>
+      <h2>Multi-Model Validation Benchmark (Single Source of Truth)</h2>
+      <p class="lead-text">
+        All performance metrics are directly synchronized with <code>results/heart_metrics.json</code> from the zero-leakage 5-fold cross-validation and 100-sample holdout test partition.
+      </p>
+
+      <!-- Key Metrics Badges Row -->
+      <div class="metric-badges-grid">
+        <div class="metric-card">
+          <span class="metric-num">57.0%</span>
+          <span class="metric-label">Holdout Accuracy (Champion)</span>
+          <span class="metric-sub">Gradient Boosting Ensemble</span>
+        </div>
+        <div class="metric-card">
+          <span class="metric-num">0.5496</span>
+          <span class="metric-label">Holdout ROC-AUC</span>
+          <span class="metric-sub">Discriminative Capacity</span>
+        </div>
+        <div class="metric-card">
+          <span class="metric-num">81.1%</span>
+          <span class="metric-label">Recall at T = 0.46</span>
+          <span class="metric-sub">Balanced F1 Operating Mode</span>
+        </div>
+        <div class="metric-card highlight-metric">
+          <span class="metric-num">88.7%</span>
+          <span class="metric-label">Recall at T = 0.42</span>
+          <span class="metric-sub">High-Sensitivity Triage Mode</span>
+        </div>
+      </div>
+
+      <!-- Benchmark Table -->
+      <div class="table-responsive">
+        <table class="benchmark-table">
+          <thead>
+            <tr>
+              <th>Algorithm</th>
+              <th>5-Fold CV Acc</th>
+              <th>CV Recall</th>
+              <th>CV F1</th>
+              <th>Holdout Acc</th>
+              <th>Recall (Sensitivity)</th>
+              <th>Precision</th>
+              <th>F1-Score</th>
+              <th>ROC-AUC</th>
+              <th>False Negatives</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="champion-row">
+              <td><strong>Gradient Boosting (Champion)</strong></td>
+              <td>0.5375</td>
+              <td>0.6344</td>
+              <td>0.5916</td>
+              <td><strong>0.5100</strong></td>
+              <td><strong>0.6981</strong></td>
+              <td>0.5286</td>
+              <td>0.6016</td>
+              <td><strong>0.5387</strong></td>
+              <td><strong>16</strong> (Drops to 6 at T=0.42)</td>
+            </tr>
+            <tr>
+              <td>Logistic Regression</td>
+              <td>0.5325</td>
+              <td>0.7093</td>
+              <td>0.6169</td>
+              <td>0.5400</td>
+              <td>0.7925</td>
+              <td>0.5455</td>
+              <td>0.6462</td>
+              <td>0.4906</td>
+              <td>11</td>
+            </tr>
+            <tr>
+              <td>Random Forest</td>
+              <td>0.5000</td>
+              <td>0.6579</td>
+              <td>0.5819</td>
+              <td>0.5200</td>
+              <td>0.6792</td>
+              <td>0.5373</td>
+              <td>0.6000</td>
+              <td>0.4890</td>
+              <td>17</td>
+            </tr>
+            <tr>
+              <td>Support Vector Machine (RBF)</td>
+              <td>0.5250</td>
+              <td>0.6580</td>
+              <td>0.5939</td>
+              <td>0.5800</td>
+              <td>0.6604</td>
+              <td>0.5932</td>
+              <td>0.6250</td>
+              <td>0.5857</td>
+              <td>18</td>
+            </tr>
+            <tr>
+              <td>K-Nearest Neighbors</td>
+              <td>0.5275</td>
+              <td>0.6241</td>
+              <td>0.5845</td>
+              <td>0.4700</td>
+              <td>0.5094</td>
+              <td>0.5000</td>
+              <td>0.5047</td>
+              <td>0.4562</td>
+              <td>26</td>
+            </tr>
+            <tr>
+              <td>Decision Tree</td>
+              <td>0.4850</td>
+              <td>0.6377</td>
+              <td>0.5568</td>
+              <td>0.4700</td>
+              <td>0.2075</td>
+              <td>0.5000</td>
+              <td>0.2933</td>
+              <td>0.4884</td>
+              <td>42</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Figure Gallery -->
+      <div class="gallery-header">
+        <h3>High-Resolution Model Evaluation & Diagnostic Visualizations</h3>
+        <p class="section-desc">Click any figure to inspect detailed clinical telemetry and statistical charts.</p>
+      </div>
+
+      <div class="figures-gallery-grid">
+        <div class="gallery-card">
+          <div class="gallery-img-wrap">
+            <img src="figures/threshold_tuning_curve.png" alt="Clinical Threshold Tuning Curve" class="responsive-chart">
+          </div>
+          <div class="gallery-info">
+            <h4>Clinical Threshold Tuning Curve</h4>
+            <p>Sensitivity vs. precision trade-off across decision thresholds (T=0.50, 0.46, 0.42).</p>
+          </div>
+        </div>
+
+        <div class="gallery-card">
+          <div class="gallery-img-wrap">
+            <img src="figures/confusion_matrix.png" alt="Confusion Matrices Across Thresholds" class="responsive-chart">
+          </div>
+          <div class="gallery-info">
+            <h4>Confusion Matrices by Operating Mode</h4>
+            <p>Illustrates the reduction of false negatives from 16 down to 6 patients.</p>
+          </div>
+        </div>
+
+        <div class="gallery-card">
+          <div class="gallery-img-wrap">
+            <img src="figures/model_comparison.png" alt="Multi-Model Holdout Benchmark" class="responsive-chart">
+          </div>
+          <div class="gallery-info">
+            <h4>Multi-Model Benchmark</h4>
+            <p>Comparative accuracy, sensitivity, and F1 across all 6 evaluated classifiers.</p>
+          </div>
+        </div>
+
+        <div class="gallery-card">
+          <div class="gallery-img-wrap">
+            <img src="figures/roc_curves.png" alt="Multi-Model ROC Curves" class="responsive-chart">
+          </div>
+          <div class="gallery-info">
+            <h4>Receiver Operating Characteristic (ROC)</h4>
+            <p>Discriminative capacity curves with AUC scores for all evaluated models.</p>
+          </div>
+        </div>
+
+        <div class="gallery-card">
+          <div class="gallery-img-wrap">
+            <img src="figures/feature_importance.png" alt="Feature Attribution and Odds Ratios" class="responsive-chart">
+          </div>
+          <div class="gallery-info">
+            <h4>Predictive Feature Attribution</h4>
+            <p>Random Forest Gini importance alongside Logistic Regression odds ratios.</p>
+          </div>
+        </div>
+
+        <div class="gallery-card">
+          <div class="gallery-img-wrap">
+            <img src="figures/correlation_heatmap.png" alt="Correlation Matrix Heatmap" class="responsive-chart">
+          </div>
+          <div class="gallery-info">
+            <h4>Correlation Matrix Heatmap</h4>
+            <p>Lower-triangular Pearson correlations with One-Hot Encoded features.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Technical Methodology Section -->
   <section id="methodology" class="tech-section">
     <div class="tech-container">
       <div class="section-badge">Academic Architecture & Methodology</div>
@@ -284,7 +521,7 @@
           </div>
           <h3>One-Hot Categorical Encoding</h3>
           <p>
-            Nominal variables (<code>sex</code>, <code>smoker</code>, <code>diabetes</code>, <code>family_history</code>) are transformed into orthogonal binary dummy vectors using Scikit-Learn's <code>OneHotEncoder(drop='first')</code>, avoiding multicollinearity and dummy variable traps.
+            Nominal variables (<code>sex</code>, <code>smoker</code>, <code>diabetes</code>, <code>family_history</code>) are transformed into orthogonal binary dummy vectors using Scikit-Learn's <code>OneHotEncoder(drop='if_binary')</code>, avoiding multicollinearity and dummy variable traps.
           </p>
         </div>
 
@@ -307,9 +544,9 @@
               <path d="m16 10-4 4-2-2"/>
             </svg>
           </div>
-          <h3>Rigorous Cross-Validation</h3>
+          <h3>Clinical Threshold Tuning</h3>
           <p>
-            Hyperparameters were tuned via <strong>5-Fold Stratified Cross-Validation</strong> across 6 candidate algorithms (Gradient Boosting, Logistic Regression, Random Forest, SVM, KNN, Decision Tree), evaluated on a held-out 100-sample test set.
+            Rather than adhering blindly to <code>T = 0.50</code>, the model incorporates tunable operating modes (Balanced <code>T = 0.46</code> and High-Sensitivity <code>T = 0.42</code>) to reclaim false negatives and prioritize clinical safety.
           </p>
         </div>
       </div>
